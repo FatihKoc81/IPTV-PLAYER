@@ -30,9 +30,29 @@ object ArchiveSource {
     fun isArchive(url: String) = url.startsWith(SCHEME)
 
     /** Arşivdeki filmleri (en çok izlenenden aza) M3U metni olarak döndürür. */
+    /** Dizi aramaları: biri boş dönerse sıradaki denenir. */
+    private val SERIES_QUERIES = listOf(
+        "mediatype:movies AND collection:(classic_tv OR classic_tv_1950s OR classic_tv_1960s OR television)",
+        "mediatype:movies AND subject:(\"tv series\" OR \"television series\" OR \"tv show\" OR sitcom)",
+        "mediatype:movies AND title:(episode) AND collection:(moviesandfilms OR opensource_movies)",
+    )
+
     fun buildM3u(maxItems: Int = 6000, series: Boolean = false): String {
-        val q = if (series) "mediatype:movies AND collection:($SERIES_COLLECTIONS)"
-        else "mediatype:movies AND collection:(" + GENRES.keys.joinToString(" OR ") + ") AND NOT collection:($SERIES_COLLECTIONS)"
+        if (series) {
+            var last: Exception? = null
+            for (q in SERIES_QUERIES) {
+                try {
+                    return buildFor(q, maxItems, true)
+                } catch (e: Exception) {
+                    last = e
+                }
+            }
+            throw IOException("Dizi arşivi boş geldi ya da ulaşılamadı. (${last?.message})")
+        }
+        return buildFor("mediatype:movies AND collection:(" + GENRES.keys.joinToString(" OR ") + ") AND NOT collection:($SERIES_COLLECTIONS)", maxItems, false)
+    }
+
+    private fun buildFor(q: String, maxItems: Int, series: Boolean): String {
         val sb = StringBuilder("#EXTM3U\n")
         var page = 1
         var count = 0
@@ -47,7 +67,7 @@ object ArchiveSource {
             count += appendDocs(docs, sb, seen, maxItems - count, series)
             page++
         }
-        if (count == 0) throw IOException("Film arşivine ulaşılamadı.")
+        if (count == 0) throw IOException(if (series) "Bu aramada dizi bulunamadı." else "Film arşivine ulaşılamadı.")
         return sb.toString()
     }
 
