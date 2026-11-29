@@ -510,7 +510,7 @@ class PlayerActivity : ComponentActivity() {
             // YouTube filmleri YouTube'un kendi oynatıcısında açılır
             list.getOrNull(index)?.takeIf { YoutubeSource.isYoutube(it.url) }?.let {
                 PlaylistStore(context).addRecentChannel(it)
-                YoutubeSource.open(context, it); return
+                YoutubePlayerActivity.start(context, it); return
             }
             queue = list
             startIndex = index
