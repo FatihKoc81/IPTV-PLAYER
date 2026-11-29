@@ -151,9 +151,14 @@ private fun SideRail(vm: MainViewModel, onSettings: () -> Unit, onHelp: () -> Un
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Logo(44)
-        Spacer(Modifier.height(18.dp))
-        Tab.entries.forEach { t -> RailItem(t, vm.tab == t) { vm.selectTab(t) } }
+        // Logo = Ana Sayfa düğmesi
+        Box(
+            Modifier.tvCard(selected = vm.tab == Tab.HOME, outline = false, shape = CircleShape) { vm.selectTab(Tab.HOME) }.padding(6.dp),
+            contentAlignment = Alignment.Center,
+        ) { Logo(48) }
+        Text("Ana Sayfa", style = MaterialTheme.typography.labelSmall, color = if (vm.tab == Tab.HOME) Color.White else Muted)
+        Spacer(Modifier.height(14.dp))
+        Tab.entries.filter { it != Tab.HOME }.forEach { t -> RailItem(t, vm.tab == t) { vm.selectTab(t) } }
         Spacer(Modifier.weight(1f))
         IconButton(onClick = onHelp) { Icon(Icons.Rounded.Info, "Yardım", tint = Muted) }
         IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Ayarlar", tint = Muted) }
@@ -232,7 +237,10 @@ private fun HomeScreen(vm: MainViewModel, wide: Boolean, openSettings: () -> Uni
                         .padding(start = pad, end = pad / 2, top = 10.dp, bottom = 24.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (!wide) { Logo(30); Spacer(Modifier.width(10.dp)) }
+                    if (!wide) {
+                        Box(Modifier.tvCard(outline = false, shape = CircleShape) { vm.selectTab(Tab.HOME) }) { Logo(30) }
+                        Spacer(Modifier.width(10.dp))
+                    }
                     Text("IPTV Player", style = MaterialTheme.typography.titleLarge, color = Color.White, modifier = Modifier.weight(1f))
                     if (!wide) {
                         IconButton(onClick = openHelp) { Icon(Icons.Rounded.Info, "Yardım", tint = Color.White) }
