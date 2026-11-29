@@ -256,6 +256,10 @@ internal fun AddPlaylistDialog(onDismiss: () -> Unit, onAdd: (String, String) ->
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var xtream by remember { mutableStateOf(true) }
+    var server by remember { mutableStateOf("") }
+    var xuser by remember { mutableStateOf("") }
+    var xpass by remember { mutableStateOf("") }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -268,14 +272,34 @@ internal fun AddPlaylistDialog(onDismiss: () -> Unit, onAdd: (String, String) ->
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("M3U Listesi Ekle") },
+        title = { Text("Liste / IPTV hesabı ekle") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(true to "Xtream Codes", false to "M3U").forEach { (x, label) ->
+                        val sel = xtream == x
+                        Text(label, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                            color = if (sel) Color.Black else Color.White,
+                            modifier = Modifier.tvCard(outline = false, shape = CircleShape) { xtream = x; error = null }
+                                .background(if (sel) Color.White else Color.White.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 8.dp))
+                    }
+                }
                 OutlinedTextField(
                     value = name, onValueChange = { name = it },
-                    label = { Text("Liste adı (isteğe bağlı)") }, singleLine = true,
+                    label = { Text("Ad (isteğe bağlı)") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (xtream) {
+                    OutlinedTextField(server, { server = it; error = null }, label = { Text("Sunucu (ör. http://ornek.com:8080)") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(), isError = error != null,
+                        supportingText = error?.let { { Text(it) } },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                    OutlinedTextField(xuser, { xuser = it }, label = { Text("Kullanıcı adı") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(xpass, { xpass = it }, label = { Text("Şifre") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                    Text("Bu bilgileri IPTV sağlayıcın verir. Uygulama sadece oynatıcıdır.", style = MaterialTheme.typography.bodySmall, color = Muted)
+                } else {
                 OutlinedTextField(
                     value = url, onValueChange = { url = it; error = null },
                     label = { Text("M3U adresi (http://...)") }, singleLine = true,
@@ -293,13 +317,19 @@ internal fun AddPlaylistDialog(onDismiss: () -> Unit, onAdd: (String, String) ->
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Cihazdan .m3u dosyası seç") }
+                }
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                val u = url.trim()
-                if (u.startsWith("http://", true) || u.startsWith("https://", true)) onAdd(name, u)
-                else error = "Adres http:// veya https:// ile başlamalı"
+                if (xtream) {
+                    if (server.isBlank() || xuser.isBlank() || xpass.isBlank()) error = "Sunucu, kullanıcı adı ve şifre gerekli"
+                    else onAdd(name.ifBlank { "IPTV hesabım" }, com.iptvplayer.app.data.XtreamSource.encode(server, xuser, xpass))
+                } else {
+                    val u = url.trim()
+                    if (u.startsWith("http://", true) || u.startsWith("https://", true)) onAdd(name, u)
+                    else error = "Adres http:// veya https:// ile başlamalı"
+                }
             }) { Text("Ekle") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
@@ -358,7 +388,7 @@ internal fun ChannelsScreen(vm: MainViewModel, playlist: Playlist) {
 
     val play: (Int) -> Unit = { index ->
         val c = visible[index]
-        if (c.url.startsWith(ArchiveSource.SCHEME) || c.isSeries) vm.showDetails(c)
+        if (c.isVod) vm.showDetails(c)
         else PlayerActivity.start(context, visible, index, dub = vm.shouldAutoDub(c))
     }
 
@@ -489,7 +519,7 @@ private fun ChannelGrid(list: List<Channel>, vm: MainViewModel, play: (Int) -> U
         return
     }
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(if (list.firstOrNull()?.url?.startsWith(ArchiveSource.SCHEME) == true) 104.dp else 112.dp),
+        columns = GridCells.Adaptive(if (list.firstOrNull()?.isVod == true) 104.dp else 112.dp),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -503,7 +533,7 @@ private fun ChannelGrid(list: List<Channel>, vm: MainViewModel, play: (Int) -> U
 
 @Composable
 internal fun ChannelCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    if (c.url.startsWith(ArchiveSource.SCHEME) || c.isSeries) { PosterCard(c, favorite, onClick, onLongClick); return }
+    if (c.isVod) { PosterCard(c, favorite, onClick, onLongClick); return }
     Column(
         Modifier
             .tvCard(onLongClick = onLongClick, onClick = onClick)

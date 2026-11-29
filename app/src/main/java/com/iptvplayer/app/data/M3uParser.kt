@@ -76,6 +76,7 @@ object M3uParser {
                         views = current?.attrs?.get("views")?.toLongOrNull(),
                         language = current?.attrs?.get("language")?.ifBlank { null },
                         description = current?.attrs?.get("desc")?.ifBlank { null },
+                        kind = current?.attrs?.get("kind")?.ifBlank { null },
                     )
                     info = null
                     extGroup = null

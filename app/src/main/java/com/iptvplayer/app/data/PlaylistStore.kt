@@ -231,6 +231,7 @@ class PlaylistStore(private val context: Context) {
     private fun fetch(source: String): String {
         val src = source.trim()
         if (src == ArchiveSource.SOURCE) return ArchiveSource.buildM3u(maxItems = 22000)
+        if (XtreamSource.isXtream(src)) return XtreamSource.buildM3u(src)
         if (src == ArchiveSource.SOURCE_SERIES) return ArchiveSource.buildM3u(maxItems = 8000, series = true)
         val input: InputStream = when {
             src.startsWith("http://", true) || src.startsWith("https://", true) -> openHttp(src)
@@ -275,6 +276,7 @@ class PlaylistStore(private val context: Context) {
     }
 
     private fun guessName(source: String): String {
+        if (XtreamSource.isXtream(source)) return "IPTV hesabım"
         if (source == ArchiveSource.SOURCE) return "Filmler"
         if (source == ArchiveSource.SOURCE_SERIES) return "Diziler"
         val last = Uri.parse(source).lastPathSegment?.substringAfterLast('/')

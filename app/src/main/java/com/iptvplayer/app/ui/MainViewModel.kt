@@ -303,7 +303,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (c.isSeries) viewModelScope.launch {
             try {
                 episodes = withContext(Dispatchers.IO) {
-                    ArchiveSource.episodes(c.url.removePrefix(ArchiveSource.SERIES_SCHEME), c.name)
+                    if (c.url.startsWith(com.iptvplayer.app.data.XtreamSource.SERIES_SCHEME)) com.iptvplayer.app.data.XtreamSource.episodes(c.url, c.name)
+                    else ArchiveSource.episodes(c.url.removePrefix(ArchiveSource.SERIES_SCHEME), c.name)
                 }.map { it.copy(language = c.language) }
                 if (episodes.isNullOrEmpty()) episodesError = "Bu dizide oynatılabilir bölüm bulunamadı."
             } catch (e: Exception) {

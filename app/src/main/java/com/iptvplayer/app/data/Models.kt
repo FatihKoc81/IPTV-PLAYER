@@ -17,8 +17,11 @@ data class Channel(
     val views: Long? = null,
     val language: String? = null, // ör. "en", "tr"
     val description: String? = null,
+    /** "live", "movie", "series" (Xtream / arşiv) */
+    val kind: String? = null,
 ) {
-    val isSeries: Boolean get() = url.startsWith("archive-series://")
+    val isSeries: Boolean get() = url.startsWith("archive-series://") || url.startsWith("xtream-series://")
+    val isVod: Boolean get() = kind == "movie" || isSeries || url.startsWith("archive://")
     val allUrls: List<String> get() = listOf(url) + alternatives
 }
 

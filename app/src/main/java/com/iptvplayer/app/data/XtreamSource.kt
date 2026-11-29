@@ -1,0 +1,151 @@
+package com.iptvplayer.app.data
+
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/**
+ * Xtream Codes (player_api.php) hesabı: canlı kanallar, filmler ve diziler.
+ * Kaynak biçimi: "xtream:" + base64(sunucu \n kullanıcı \n şifre)
+ */
+object XtreamSource {
+    const val PREFIX = "xtream:"
+    const val SERIES_SCHEME = "xtream-series://"
+
+    data class Account(val server: String, val user: String, val pass: String) {
+        val base get() = server.trimEnd('/')
+    }
+
+    fun isXtream(source: String) = source.startsWith(PREFIX)
+
+    fun encode(server: String, user: String, pass: String): String {
+        var s = server.trim()
+        if (!s.startsWith("http://", true) && !s.startsWith("https://", true)) s = "http://$s"
+        val raw = listOf(s.trimEnd('/'), user.trim(), pass).joinToString("\n")
+        return PREFIX + Base64.encodeToString(raw.toByteArray(), Base64.NO_WRAP or Base64.URL_SAFE)
+    }
+
+    fun decode(source: String): Account {
+        val parts = String(Base64.decode(source.removePrefix(PREFIX), Base64.NO_WRAP or Base64.URL_SAFE)).split("\n")
+        return Account(parts[0], parts.getOrElse(1) { "" }, parts.getOrElse(2) { "" })
+    }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    private fun api(a: Account, action: String? = null, extra: String = ""): String {
+        val url = "${a.base}/player_api.php?username=${enc(a.user)}&password=${enc(a.pass)}" +
+            (action?.let { "&action=$it" } ?: "") + extra
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 20_000
+            c.readTimeout = 120_000
+            c.setRequestProperty("User-Agent", PlaylistStore.USER_AGENT)
+            val code = c.responseCode
+            if (code == 401 || code == 403) throw IOException("Kullanıcı adı ya da şifre hatalı.")
+            if (code !in 200..299) throw IOException("Sunucu hata döndürdü (HTTP $code)")
+            return c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private fun arr(text: String): JSONArray = runCatching { JSONArray(text) }.getOrElse { JSONArray() }
+
+    private fun categories(a: Account, action: String): Map<String, String> {
+        val c = arr(api(a, action))
+        return (0 until c.length()).associate { c.getJSONObject(it).let { o -> o.optString("category_id") to o.optString("category_name") } }
+    }
+
+    private fun clean(s: String) = s.replace('"', '\'').replace(',', '‚').replace('\n', ' ').trim()
+
+    /** Hesabı doğrular, tüm içeriği tek M3U metnine çevirir (kind="live|movie|series"). */
+    fun buildM3u(source: String): String {
+        val a = decode(source)
+        val info = runCatching { JSONObject(api(a)) }.getOrNull()
+            ?: throw IOException("Sunucuya bağlanılamadı ya da adres yanlış.")
+        val auth = info.optJSONObject("user_info")?.optInt("auth", 0) ?: 0
+        if (auth != 1) throw IOException("Giriş başarısız: kullanıcı adı ya da şifre hatalı veya abonelik bitmiş.")
+
+        val sb = StringBuilder("#EXTM3U\n")
+        // Canlı kanallar
+        runCatching {
+            val cats = categories(a, "get_live_categories")
+            val live = arr(api(a, "get_live_streams"))
+            for (i in 0 until live.length()) {
+                val o = live.getJSONObject(i)
+                val id = o.optString("stream_id")
+                val g = "Canlı • " + (cats[o.optString("category_id")] ?: "Diğer")
+                sb.append("#EXTINF:-1 kind=\"live\" tvg-id=\"${clean(o.optString("epg_channel_id"))}\" tvg-logo=\"${clean(o.optString("stream_icon"))}\" group-title=\"${clean(g)}\",${clean(o.optString("name"))}\n")
+                sb.append("${a.base}/live/${enc(a.user)}/${enc(a.pass)}/$id.ts\n")
+            }
+        }
+        // Filmler
+        runCatching {
+            val cats = categories(a, "get_vod_categories")
+            val vod = arr(api(a, "get_vod_streams"))
+            for (i in 0 until vod.length()) {
+                val o = vod.getJSONObject(i)
+                val id = o.optString("stream_id")
+                val ext = o.optString("container_extension").ifBlank { "mp4" }
+                val g = "Film • " + (cats[o.optString("category_id")] ?: "Diğer")
+                val rating = o.optString("rating_5based").toDoubleOrNull()?.takeIf { it > 0 }
+                val year = Regex("(19|20)\\d{2}").find(o.optString("name"))?.value
+                val attrs = StringBuilder(" kind=\"movie\" tvg-logo=\"${clean(o.optString("stream_icon"))}\" group-title=\"${clean(g)}\"")
+                rating?.let { attrs.append(" rating=\"$it\"") }
+                year?.let { attrs.append(" year=\"$it\"") }
+                sb.append("#EXTINF:-1").append(attrs).append(",").append(clean(o.optString("name"))).append('\n')
+                sb.append("${a.base}/movie/${enc(a.user)}/${enc(a.pass)}/$id.$ext\n")
+            }
+        }
+        // Diziler (bölümler detay sayfasında yüklenir)
+        runCatching {
+            val cats = categories(a, "get_series_categories")
+            val ser = arr(api(a, "get_series"))
+            for (i in 0 until ser.length()) {
+                val o = ser.getJSONObject(i)
+                val g = "Dizi • " + (cats[o.optString("category_id")] ?: "Diğer")
+                val rating = o.optString("rating_5based").toDoubleOrNull()?.takeIf { it > 0 }
+                val year = o.optString("releaseDate").take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+                val attrs = StringBuilder(" kind=\"series\" tvg-logo=\"${clean(o.optString("cover"))}\" group-title=\"${clean(g)}\"")
+                rating?.let { attrs.append(" rating=\"$it\"") }
+                year?.let { attrs.append(" year=\"$it\"") }
+                o.optString("plot").takeIf { it.length > 10 }?.let { attrs.append(" desc=\"${clean(it).take(240)}\"") }
+                sb.append("#EXTINF:-1").append(attrs).append(",").append(clean(o.optString("name"))).append('\n')
+                sb.append(SERIES_SCHEME).append(source.removePrefix(PREFIX)).append('/').append(o.optString("series_id")).append('\n')
+            }
+        }
+        if (sb.count { it == '\n' } <= 1) throw IOException("Hesapta içerik bulunamadı.")
+        return sb.toString()
+    }
+
+    /** xtream-series://<hesap>/<id> -> sezon sezon bölümler */
+    fun episodes(url: String, seriesName: String): List<Channel> {
+        val rest = url.removePrefix(SERIES_SCHEME)
+        val a = decode(PREFIX + rest.substringBeforeLast('/'))
+        val id = rest.substringAfterLast('/')
+        val o = JSONObject(api(a, "get_series_info", "&series_id=${enc(id)}"))
+        val eps = o.optJSONObject("episodes") ?: return emptyList()
+        val cover = o.optJSONObject("info")?.optString("cover")?.ifBlank { null }
+        val out = ArrayList<Channel>()
+        eps.keys().asSequence().sortedBy { it.toIntOrNull() ?: 0 }.forEach { season ->
+            val list = eps.optJSONArray(season) ?: return@forEach
+            for (i in 0 until list.length()) {
+                val e = list.getJSONObject(i)
+                val ext = e.optString("container_extension").ifBlank { "mp4" }
+                val num = e.optString("episode_num").ifBlank { "${i + 1}" }
+                val title = e.optString("title").ifBlank { "$seriesName $num" }
+                out += Channel(
+                    name = "$num. Bölüm: " + title.replace(Regex("(?i)^.*?S\\d+\\s*E\\d+\\s*[-–:]?\\s*"), "").ifBlank { title },
+                    url = "${a.base}/series/${enc(a.user)}/${enc(a.pass)}/${e.optString("id")}.$ext",
+                    group = "$season. Sezon",
+                    logo = e.optJSONObject("info")?.optString("movie_image")?.ifBlank { null } ?: cover,
+                )
+            }
+        }
+        return out
+    }
+}
