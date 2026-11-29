@@ -70,6 +70,11 @@ object M3uParser {
                         tvgId = current?.attrs?.get("tvg-id")?.ifBlank { null },
                         userAgent = ua,
                         referrer = ref,
+                        year = current?.attrs?.get("year")?.toIntOrNull(),
+                        rating = current?.attrs?.get("rating")?.toDoubleOrNull(),
+                        votes = current?.attrs?.get("votes")?.toIntOrNull(),
+                        views = current?.attrs?.get("views")?.toLongOrNull(),
+                        language = current?.attrs?.get("language")?.ifBlank { null },
                     )
                     info = null
                     extGroup = null

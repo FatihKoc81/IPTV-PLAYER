@@ -16,7 +16,7 @@ class ArchiveSourceTest {
     fun docsBecomeParsableM3u() {
         val docs = JSONArray(
             """[
-              {"identifier":"night_of_the_living_dead","title":"Night of the Living Dead","year":1968,"collection":["SciFi_Horror","feature_films"]},
+              {"identifier":"night_of_the_living_dead","title":"Night of the Living Dead","year":1968,"collection":["SciFi_Horror","feature_films"],"downloads":2500000,"avg_rating":4.4,"num_reviews":120,"language":"English"},
               {"identifier":"his_girl_friday","title":"His Girl Friday, 1940","year":"1940","collection":"comedy_films"},
               {"identifier":"x_no_year","title":"","collection":["moviesandfilms"]},
               {"identifier":"night_of_the_living_dead","title":"dup"}
@@ -34,6 +34,12 @@ class ArchiveSourceTest {
         assertEquals("His Girl Friday  1940 (1940)", ch[1].name)
         assertEquals("Komedi", ch[1].group)
         assertEquals("x_no_year", ch[2].name)
+        assertEquals(1968, ch[0].year)
+        assertEquals(2500000L, ch[0].views)
+        assertEquals(4.4, ch[0].rating!!, 0.001)
+        assertEquals(120, ch[0].votes)
+        assertEquals("en", ch[0].language)
+        assertEquals(null, ch[2].language)
         assertEquals("Klasik Filmler", ch[2].group)
     }
 
@@ -48,5 +54,17 @@ class ArchiveSourceTest {
         val url = ArchiveSource.pickFile("my film", json)
         assertEquals("https://archive.org/download/my%20film/film.mp4", url)
         assertTrue(ArchiveSource.isArchive("archive://abc"))
+    }
+
+    @Test
+    fun seriesNamesAndLanguages() {
+        assertEquals("The Lucy Show", ArchiveSource.seriesName("The Lucy Show - Episode 12"))
+        assertEquals("Dragnet", ArchiveSource.seriesName("Dragnet: The Big Break"))
+        assertEquals("Bonanza", ArchiveSource.seriesName("Bonanza S01E05 The Newcomers"))
+        assertEquals("Flash Gordon", ArchiveSource.seriesName("Flash Gordon Episode 3"))
+        assertEquals("Alone", ArchiveSource.seriesName("Alone"))
+        assertEquals("tr", ArchiveSource.languageCode("Turkish"))
+        assertEquals("fr", ArchiveSource.languageCode(JSONArray("[\"fre\"]")))
+        assertEquals(null, ArchiveSource.languageCode("klingon"))
     }
 }

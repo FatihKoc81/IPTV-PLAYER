@@ -14,6 +14,8 @@ import java.net.URLEncoder
  */
 object ArchiveSource {
     const val SOURCE = "archive:films"
+    const val SOURCE_SERIES = "archive:series"
+    private const val SERIES_COLLECTIONS = "classic_tv"
     const val SCHEME = "archive://"
 
     private val GENRES = linkedMapOf(
@@ -28,19 +30,21 @@ object ArchiveSource {
     fun isArchive(url: String) = url.startsWith(SCHEME)
 
     /** Arşivdeki filmleri (en çok izlenenden aza) M3U metni olarak döndürür. */
-    fun buildM3u(maxItems: Int = 6000): String {
-        val q = "mediatype:movies AND collection:(" + GENRES.keys.joinToString(" OR ") + ")"
+    fun buildM3u(maxItems: Int = 6000, series: Boolean = false): String {
+        val q = if (series) "mediatype:movies AND collection:($SERIES_COLLECTIONS)"
+        else "mediatype:movies AND collection:(" + GENRES.keys.joinToString(" OR ") + ") AND NOT collection:($SERIES_COLLECTIONS)"
         val sb = StringBuilder("#EXTM3U\n")
         var page = 1
         var count = 0
         val seen = HashSet<String>()
         while (count < maxItems) {
             val url = "https://archive.org/advancedsearch.php?q=${enc(q)}" +
-                "&fl[]=identifier&fl[]=title&fl[]=year&fl[]=collection&sort[]=${enc("downloads desc")}" +
+                "&fl[]=identifier&fl[]=title&fl[]=year&fl[]=collection&fl[]=downloads&fl[]=avg_rating&fl[]=num_reviews&fl[]=language" +
+                "&sort[]=${enc("downloads desc")}" +
                 "&rows=1000&page=$page&output=json"
             val docs = JSONObject(get(url)).getJSONObject("response").getJSONArray("docs")
             if (docs.length() == 0) break
-            count += appendDocs(docs, sb, seen, maxItems - count)
+            count += appendDocs(docs, sb, seen, maxItems - count, series)
             page++
         }
         if (count == 0) throw IOException("Film arşivine ulaşılamadı.")
@@ -48,23 +52,59 @@ object ArchiveSource {
     }
 
     /** advancedsearch "docs" dizisini M3U satırlarına çevirir; eklenen sayıyı döndürür. */
-    fun appendDocs(docs: JSONArray, sb: StringBuilder, seen: MutableSet<String>, limit: Int): Int {
+    fun appendDocs(docs: JSONArray, sb: StringBuilder, seen: MutableSet<String>, limit: Int, series: Boolean = false): Int {
         var n = 0
         for (i in 0 until docs.length()) {
             if (n >= limit) break
             val d = docs.getJSONObject(i)
             val id = d.optString("identifier")
             if (id.isBlank() || !seen.add(id)) continue
-            val title = d.optString("title").ifBlank { id }.replace(',', ' ').replace('\n', ' ').trim()
+            val title = d.optString("title").ifBlank { id }.replace(',', ' ').replace('\n', ' ').replace('"', '\'').trim()
             val year = d.opt("year")?.toString()?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
-            val group = genreOf(d.opt("collection"))
-            val name = if (year != null) "$title ($year)" else title
-            sb.append("#EXTINF:-1 tvg-logo=\"https://archive.org/services/img/$id\" group-title=\"$group\",$name\n")
+            val group = if (series) seriesName(title) else genreOf(d.opt("collection"))
+            val name = if (year != null && !series) "$title ($year)" else title
+            val attrs = StringBuilder()
+            attrs.append(" tvg-logo=\"https://archive.org/services/img/$id\" group-title=\"$group\"")
+            year?.let { attrs.append(" year=\"$it\"") }
+            d.optLong("downloads", -1).takeIf { it >= 0 }?.let { attrs.append(" views=\"$it\"") }
+            d.optDouble("avg_rating").takeIf { !it.isNaN() }?.let { attrs.append(" rating=\"$it\"") }
+            d.optInt("num_reviews", 0).takeIf { it > 0 }?.let { attrs.append(" votes=\"$it\"") }
+            languageCode(d.opt("language"))?.let { attrs.append(" language=\"$it\"") }
+            sb.append("#EXTINF:-1").append(attrs).append(",").append(name).append('\n')
             sb.append(SCHEME).append(id).append('\n')
             n++
         }
         return n
     }
+
+    /** "The Lucy Show - Episode 12" -> "The Lucy Show" */
+    fun seriesName(title: String): String {
+        val t = title.trim()
+        val cut = Regex("""\s*[:|]\s+|\s+[-–]\s+|\s+(S\d{1,2}\s*E\d{1,3}|Season\s+\d+|Episode\s+\d+|Ep\.?\s*\d+|#\d+)""", RegexOption.IGNORE_CASE)
+            .find(t)?.range?.first
+        val name = (if (cut != null && cut > 2) t.substring(0, cut) else t).trim().trimEnd('-', ':', ',').trim()
+        return name.ifBlank { "Diğer" }
+    }
+
+    /** Arşivin dil alanı -> iki harfli kod ("English", "eng", ["English"] -> "en"). */
+    fun languageCode(v: Any?): String? {
+        val raw = when (v) {
+            is JSONArray -> if (v.length() > 0) v.optString(0) else null
+            null -> null
+            else -> v.toString()
+        }?.trim()?.lowercase() ?: return null
+        return LANGS.entries.firstOrNull { (_, names) -> raw in names || names.any { raw.startsWith(it) } }?.key
+    }
+
+    private val LANGS = linkedMapOf(
+        "tr" to listOf("tr", "tur", "turkish", "türkçe"), "en" to listOf("en", "eng", "english"),
+        "fr" to listOf("fr", "fre", "fra", "french"), "de" to listOf("de", "ger", "deu", "german"),
+        "it" to listOf("it", "ita", "italian"), "es" to listOf("es", "spa", "spanish"),
+        "ru" to listOf("ru", "rus", "russian"), "ja" to listOf("ja", "jpn", "japanese"),
+        "zh" to listOf("zh", "chi", "zho", "chinese"), "pt" to listOf("pt", "por", "portuguese"),
+        "sv" to listOf("sv", "swe", "swedish"), "nl" to listOf("nl", "dut", "nld", "dutch"),
+        "ar" to listOf("ar", "ara", "arabic"), "hi" to listOf("hi", "hin", "hindi"),
+    )
 
     private fun genreOf(c: Any?): String {
         val cols = when (c) {

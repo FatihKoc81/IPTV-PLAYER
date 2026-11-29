@@ -144,6 +144,9 @@ class PlaylistStore(private val context: Context) {
         prefs.edit().putString("broken", m.entries.joinToString("\n") { "${it.key} ${it.value}" }).apply()
     }
 
+    fun autoDub(): Boolean = prefs.getBoolean("auto_dub", true)
+    fun setAutoDub(v: Boolean) = prefs.edit().putBoolean("auto_dub", v).apply()
+
     fun updateSource(): String = prefs.getString("update_source", "")!!
     fun setUpdateSource(v: String) = prefs.edit().putString("update_source", v.trim()).apply()
 
@@ -164,6 +167,7 @@ class PlaylistStore(private val context: Context) {
     private fun fetch(source: String): String {
         val src = source.trim()
         if (src == ArchiveSource.SOURCE) return ArchiveSource.buildM3u()
+        if (src == ArchiveSource.SOURCE_SERIES) return ArchiveSource.buildM3u(maxItems = 8000, series = true)
         val input: InputStream = when {
             src.startsWith("http://", true) || src.startsWith("https://", true) -> openHttp(src)
             src.startsWith("content://") || src.startsWith("file://") ->
@@ -207,7 +211,8 @@ class PlaylistStore(private val context: Context) {
     }
 
     private fun guessName(source: String): String {
-        if (source == ArchiveSource.SOURCE) return "Film Arşivi"
+        if (source == ArchiveSource.SOURCE) return "Filmler"
+        if (source == ArchiveSource.SOURCE_SERIES) return "Diziler"
         val last = Uri.parse(source).lastPathSegment?.substringAfterLast('/')
         return last?.substringBeforeLast('.')?.ifBlank { null } ?: Uri.parse(source).host ?: "Liste"
     }

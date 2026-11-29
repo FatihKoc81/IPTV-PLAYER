@@ -14,6 +14,9 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onNodeWithText
@@ -130,6 +133,7 @@ class PhoneListsShot : ScreenshotBase() {
         seed()
         launch()
         save(rule.onRoot(), "2-telefon-listeler")
+        rule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Ulusal Kanallar"))
         rule.onNodeWithText("Ulusal Kanallar", useUnmergedTree = true).performClick()
         rule.waitUntil(5000) { runCatching { rule.onAllNodesWithText("TRT 1", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty().also { check(it) } }.isSuccess }
         save(rule.onRoot(), "3-telefon-kanallar")
@@ -148,6 +152,7 @@ class TvListsShot : ScreenshotBase() {
         seed()
         launch()
         save(rule.onRoot(), "5-tv-listeler")
+        rule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Ulusal Kanallar"))
         rule.onNodeWithText("Ulusal Kanallar", useUnmergedTree = true).performClick()
         rule.waitUntil(5000) { runCatching { rule.onAllNodesWithText("TRT 1", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty().also { check(it) } }.isSuccess }
         save(rule.onRoot(), "6-tv-kanallar")
@@ -199,5 +204,39 @@ class LiveShot : ScreenshotBase() {
         rule.onNodeWithText("Canlı TV", useUnmergedTree = true).performClick()
         rule.waitUntil(8000) { rule.onAllNodesWithText("Türkiye", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         save(rule.onRoot(), "10-canli-tv")
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w400dp-h860dp-xxhdpi")
+class FilmsShot : ScreenshotBase() {
+    @Test
+    fun films() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        File(ctx.filesDir, "playlists").mkdirs()
+        val films = listOf(
+            arrayOf("Night of the Living Dead", "1968", "Bilim Kurgu & Korku", "2500000", "4.4", "en"),
+            arrayOf("His Girl Friday", "1940", "Komedi", "900000", "4.6", "en"),
+            arrayOf("Nosferatu", "1922", "Sessiz Film", "1500000", "4.2", ""),
+            arrayOf("Metropolis", "1927", "Sessiz Film", "1200000", "4.7", "de"),
+            arrayOf("Yeşilçam Klasiği", "1965", "Klasik Filmler", "40000", "4.1", "tr"),
+            arrayOf("Detour", "1945", "Kara Film", "300000", "3.9", "en"),
+        )
+        val m3u = buildString {
+            append("#EXTM3U\n")
+            films.forEachIndexed { i, f ->
+                append("#EXTINF:-1 group-title=\"${f[2]}\" year=\"${f[1]}\" views=\"${f[3]}\" rating=\"${f[4]}\" votes=\"50\"")
+                if (f[5].isNotEmpty()) append(" language=\"${f[5]}\"")
+                append(",${f[0]} (${f[1]})\narchive://film$i\n")
+            }
+        }
+        File(ctx.filesDir, "playlists/f1.m3u").writeText(m3u)
+        val arr = JSONArray().put(JSONObject().put("id", "f1").put("name", "Filmler").put("source", "archive:films").put("updatedAt", 1795000000000).put("count", films.size))
+        ctx.getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putString("playlists", arr.toString()).commit()
+        launch()
+        rule.onNodeWithText("Filmler", useUnmergedTree = true).performClick()
+        rule.waitUntil(8000) { rule.onAllNodesWithText("Sırala:", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        save(rule.onRoot(), "11-filmler")
     }
 }

@@ -221,6 +221,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun isBroken(c: Channel) = c.allUrls.all { it in broken }
 
+    // ---- Film / dizi arşivi
+    var sortMode by mutableStateOf(SortMode.POPULAR)
+    var autoDub by mutableStateOf(store.autoDub()); private set
+    fun setAutoDubPref(v: Boolean) { autoDub = v; store.setAutoDub(v) }
+
+    val isArchive get() = openPlaylist?.source?.startsWith("archive:") == true
+
+    /** Filmler / Diziler: yoksa listeyi ekler, varsa açar. */
+    fun openArchive(source: String, name: String) {
+        val existing = playlists.firstOrNull { it.source == source }
+        if (existing != null) work {
+            sortMode = SortMode.POPULAR
+            var list = store.channels(existing)
+            var p = existing
+            // Eski biçimde (izlenme/puan bilgisi olmadan) indirilmişse yenile
+            if (list.none { it.views != null }) store.refresh(existing).let { p = it.first; list = it.second; playlists = store.playlists() }
+            channels = list
+            selectedGroup = ALL
+            query = ""
+            openPlaylist = p
+        } else work {
+            val p = store.add(name, source)
+            playlists = store.playlists()
+            channels = store.channels(p)
+            selectedGroup = ALL
+            query = ""
+            sortMode = SortMode.POPULAR
+            openPlaylist = p
+        }
+    }
+
+    /** Dublaj kuruluysa ve film Türkçe değilse otomatik dublajlı açılsın mı? */
+    fun shouldAutoDub(c: Channel) = autoDub && dubConfig.isComplete && Lang.isForeign(c.language)
+
+    private fun bayesRating(c: Channel): Double {
+        val r = c.rating ?: return 0.0
+        val v = (c.votes ?: 1).toDouble()
+        return v / (v + 5) * r + 5 / (v + 5) * 3.0
+    }
+
     var selectedGroup by mutableStateOf(ALL)
     var query by mutableStateOf("")
 
@@ -231,6 +271,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun open(p: Playlist) = work {
+        sortMode = SortMode.POPULAR
         channels = store.channels(p)
         selectedGroup = ALL
         query = ""
@@ -291,7 +332,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun groups(): List<String> {
-        val base = listOf(ALL, FAVORITES, RECENT) + channels.map { it.group }.distinct()
+        val cats = if (openPlaylist?.source == com.iptvplayer.app.data.ArchiveSource.SOURCE_SERIES)
+            channels.groupingBy { it.group }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+        else channels.map { it.group }.distinct()
+        val base = listOf(ALL, FAVORITES, RECENT) + cats
         val nBroken = channels.count { isBroken(it) }
         return if (nBroken > 0) base + BROKEN else base
     }
@@ -311,7 +355,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val rank = recent.withIndex().associate { it.value to it.index }
             return list.sortedBy { c -> c.allUrls.mapNotNull { rank[it] }.minOrNull() ?: Int.MAX_VALUE }
         }
-        return list
+        if (!isArchive) return list
+        return when (sortMode) {
+            SortMode.POPULAR -> list.sortedByDescending { it.views ?: 0 }
+            SortMode.RATING -> list.sortedByDescending { bayesRating(it) }
+            SortMode.NEWEST -> list.sortedByDescending { it.year ?: 0 }
+            SortMode.OLDEST -> list.sortedBy { it.year ?: 9999 }
+            SortMode.NAME -> list.sortedBy { it.name.lowercase() }
+        }
     }
 
     private fun work(block: suspend () -> Unit) {

@@ -82,6 +82,8 @@ import com.iptvplayer.app.data.ArchiveSource
 import com.iptvplayer.app.update.Updater
 import androidx.compose.material3.ButtonDefaults
 import com.iptvplayer.app.data.Channel
+import com.iptvplayer.app.data.M3uParser
+import androidx.compose.material3.Switch
 import com.iptvplayer.app.data.DubConfig
 import com.iptvplayer.app.data.Playlist
 import com.iptvplayer.app.player.PlayerActivity
@@ -162,30 +164,35 @@ private fun PlaylistsScreen(vm: MainViewModel) {
             }
             Spacer(Modifier.height(10.dp))
             if (vm.loading) LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape)) else Spacer(Modifier.height(4.dp))
-            Spacer(Modifier.height(10.dp))
-
-            vm.update?.let { u ->
-                UpdateCard(u.versionName, u.notes, vm.updateProgress) { vm.downloadAndInstall() }
-                Spacer(Modifier.height(12.dp))
-            }
-            LiveTvCard(vm.countries.firstOrNull { it.code == "TR" }) { vm.openLive() }
-            Spacer(Modifier.height(12.dp))
-            DubCard(vm.dubConfig) { if (vm.studioConnected) vm.openStudio() else showSettings = true }
-            Spacer(Modifier.height(18.dp))
-
-            if (vm.playlists.isEmpty()) {
-                EmptyState(
-                    onAdd = { showAdd = true },
-                    onSample = { vm.openLive() },
-                    onFilms = { vm.addPlaylist("Film Arşivi", ArchiveSource.SOURCE) },
-                )
-            } else {
-                Text("Listelerim", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Seçenekler için listeye basılı tut", style = MaterialTheme.typography.bodySmall, color = Muted)
-                Spacer(Modifier.height(10.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp)) {
-                    items(vm.playlists, key = { it.id }) { p ->
-                        PlaylistRow(p, onOpen = { vm.open(p) }, onRefresh = { vm.refresh(p) }, onDelete = { toDelete = p })
+            Spacer(Modifier.height(6.dp))
+            val myLists = vm.playlists.filterNot { it.source.startsWith("archive:") }
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                vm.update?.let { u -> item { UpdateCard(u.versionName, u.notes, vm.updateProgress) { vm.downloadAndInstall() } } }
+                item { LiveTvCard(vm.countries.firstOrNull { it.code == "TR" }) { vm.openLive() } }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ArchiveCard("🎬", "Filmler", "Binlerce klasik film", Modifier.weight(1f)) { vm.openArchive(ArchiveSource.SOURCE, "Filmler") }
+                        ArchiveCard("🎞️", "Diziler", "Klasik TV dizileri", Modifier.weight(1f)) { vm.openArchive(ArchiveSource.SOURCE_SERIES, "Diziler") }
+                    }
+                }
+                item { DubCard(vm.dubConfig) { if (vm.studioConnected) vm.openStudio() else showSettings = true } }
+                item {
+                    Column(Modifier.padding(top = 8.dp)) {
+                        Text("Listelerim", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(if (myLists.isEmpty()) "Kendi M3U listeni ekle (sağ üstteki +)" else "Seçenekler için listeye basılı tut",
+                            style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
+                }
+                items(myLists, key = { it.id }) { p ->
+                    PlaylistRow(p, onOpen = { vm.open(p) }, onRefresh = { vm.refresh(p) }, onDelete = { toDelete = p })
+                }
+                if (myLists.isEmpty()) item {
+                    OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("M3U listesi ekle")
                     }
                 }
             }
@@ -246,6 +253,23 @@ private fun UpdateCard(version: String, notes: String, progress: Float?, onInsta
 }
 
 @Composable
+private fun ArchiveCard(icon: String, title: String, sub: String, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.tvCard(onClick = onClick)
+            .background(Brush.horizontalGradient(listOf(Accent2.copy(alpha = 0.28f), SurfaceColor)))
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(icon, fontSize = 26.sp)
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(title, fontWeight = FontWeight.Bold)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
 private fun LiveTvCard(@Suppress("UNUSED_PARAMETER") tr: com.iptvplayer.app.data.Country?, onClick: () -> Unit) {
     Row(
         Modifier
@@ -297,34 +321,6 @@ private fun DubCard(cfg: DubConfig, onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun EmptyState(onAdd: () -> Unit, onSample: () -> Unit, onFilms: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(bottom = 48.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier.size(96.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Accent1.copy(alpha = 0.25f), Accent2.copy(alpha = 0.25f)))),
-            contentAlignment = Alignment.Center,
-        ) { Logo(52) }
-        Spacer(Modifier.height(20.dp))
-        Text("Henüz liste yok", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Ücretsiz ve yasal kaynaklarla hemen başla ya da kendi M3U listeni ekle.",
-            textAlign = TextAlign.Center, color = Muted, modifier = Modifier.padding(horizontal = 24.dp),
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onFilms, modifier = Modifier.fillMaxWidth(0.8f)) { Text("🎬  Film arşivi (binlerce film)") }
-        Spacer(Modifier.height(10.dp))
-        Button(onClick = onSample, modifier = Modifier.fillMaxWidth(0.8f)) { Text("📺  Canlı TV (tüm ülkeler)") }
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth(0.8f)) {
-            Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Kendi listemi ekle")
-        }
-    }
-}
 
 @Composable
 private fun PlaylistRow(p: Playlist, onOpen: () -> Unit, onRefresh: () -> Unit, onDelete: () -> Unit) {
@@ -468,8 +464,8 @@ private fun HelpDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 @Composable
 private fun ChannelsScreen(vm: MainViewModel, playlist: Playlist) {
     val context = LocalContext.current
-    val groups = remember(vm.channels) { vm.groups() }
-    val visible = remember(vm.channels, vm.selectedGroup, vm.query, vm.favorites) { vm.visibleChannels() }
+    val groups = remember(vm.channels, vm.broken) { vm.groups() }
+    val visible = remember(vm.channels, vm.selectedGroup, vm.query, vm.favorites, vm.sortMode, vm.recent, vm.broken) { vm.visibleChannels() }
     var searching by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<Int?>(null) }
     var pickCountry by remember { mutableStateOf(false) }
@@ -479,7 +475,7 @@ private fun ChannelsScreen(vm: MainViewModel, playlist: Playlist) {
     }
 
     val play: (Int) -> Unit = { index ->
-        PlayerActivity.start(context, visible, index)
+        PlayerActivity.start(context, visible, index, dub = vm.shouldAutoDub(visible[index]))
     }
 
     menuFor?.let { i ->
@@ -532,13 +528,30 @@ private fun ChannelsScreen(vm: MainViewModel, playlist: Playlist) {
                     }
                     Column(Modifier.weight(1f).padding(start = 8.dp)) {
                         if (country == null) Text(playlist.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${visible.size} kanal · ${vm.selectedGroup}", style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1)
+                        Text("${visible.size} " + (when (playlist.source) { ArchiveSource.SOURCE -> "film"; ArchiveSource.SOURCE_SERIES -> "bölüm"; else -> "kanal" }) + " · ${vm.selectedGroup}", style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1)
                     }
                     IconButton(onClick = { searching = true }) { Icon(Icons.Default.Search, "Ara") }
                     IconButton(onClick = { vm.refresh(playlist) }) { Icon(Icons.Default.Refresh, "Güncelle") }
                 }
             }
             if (vm.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (vm.isArchive) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    item { Text("Sırala:", color = Muted, style = MaterialTheme.typography.bodySmall) }
+                    items(SortMode.entries) { m ->
+                        val sel = m == vm.sortMode
+                        Box(
+                            Modifier.tvCard(selected = sel, outline = false, shape = CircleShape) { vm.sortMode = m }
+                                .background(if (sel) Accent1.copy(alpha = 0.25f) else SurfaceColor)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) { Text(m.label, style = MaterialTheme.typography.labelLarge, color = if (sel) Accent1 else MaterialTheme.colorScheme.onSurface) }
+                    }
+                }
+            }
 
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
@@ -592,7 +605,7 @@ private fun ChannelGrid(list: List<Channel>, vm: MainViewModel, play: (Int) -> U
         return
     }
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(112.dp),
+        columns = GridCells.Adaptive(if (list.firstOrNull()?.url?.startsWith(ArchiveSource.SCHEME) == true) 104.dp else 112.dp),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -606,6 +619,7 @@ private fun ChannelGrid(list: List<Channel>, vm: MainViewModel, play: (Int) -> U
 
 @Composable
 private fun ChannelCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    if (c.url.startsWith(ArchiveSource.SCHEME)) { PosterCard(c, favorite, onClick, onLongClick); return }
     Column(
         Modifier
             .tvCard(onLongClick = onLongClick, onClick = onClick)
@@ -731,6 +745,18 @@ internal fun DubSettingsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     OutlinedTextField(voice, { voice = it }, label = { Text("Ses (profil adı)") }, singleLine = true,
                         modifier = Modifier.fillMaxWidth())
                 }
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().tvCard(outline = false) { vm.setAutoDubPref(!vm.autoDub) }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Yabancı filmleri otomatik dublajla aç")
+                            Text("Türkçe olmayan film/diziye dokununca dublajlı başlar", style = MaterialTheme.typography.bodySmall, color = Muted)
+                        }
+                        Switch(checked = vm.autoDub, onCheckedChange = { vm.setAutoDubPref(it) })
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = { vm.saveDubConfig(config); onDismiss() }) { Text("Kaydet") } },
@@ -769,4 +795,45 @@ private fun CountryPicker(countries: List<com.iptvplayer.app.data.Country>, onDi
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Kapat") } },
     )
+}
+
+/** Film/dizi afişi: dil rozeti (Türkçe değilse), yıl, puan, izlenme. */
+@Composable
+private fun PosterCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    Column(Modifier.tvCard(onLongClick = onLongClick, onClick = onClick).background(MaterialTheme.colorScheme.surface)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Brush.verticalGradient(listOf(Color(0xFF1F2937), Color(0xFF0B1220))))) {
+            SubcomposeAsyncImage(
+                model = c.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("🎬", fontSize = 32.sp) } },
+            )
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
+            val lang = c.language
+            if (Lang.isForeign(lang)) {
+                Row(
+                    Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { Text(Lang.badge(lang!!) + "  🎙", style = MaterialTheme.typography.labelSmall, color = Color.White) }
+            } else if (lang == "tr") {
+                Text("🇹🇷 Türkçe", style = MaterialTheme.typography.labelSmall, color = Color.White,
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 3.dp))
+            }
+            if (favorite) Icon(Icons.Default.Favorite, "Favori", tint = Color(0xFFFF5370),
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp))
+            Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+                val meta = listOfNotNull(
+                    c.year?.toString(),
+                    c.rating?.let { "★ %.1f".format(it) },
+                ).joinToString(" · ")
+                if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall, color = Color(0xFFFCD34D))
+                c.views?.let { Text(formatViews(it), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f)) }
+            }
+        }
+        Text(
+            M3uParser.cleanName(c.name).replace(Regex("\\s*\\(\\d{4}\\)$"), ""), maxLines = 2, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).height(34.dp),
+        )
+    }
 }
