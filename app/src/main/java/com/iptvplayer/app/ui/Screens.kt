@@ -103,27 +103,29 @@ fun Logo(size: Int = 40) {
 }
 
 
+/** Güncelleme şeridi: tamamı tek düğme (dokun / OK = güncelle, basılı tut = yenilikler). */
 @Composable
 internal fun UpdateCard(version: String, notes: String, progress: Float?, onInstall: () -> Unit) {
     var showNotes by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+        Modifier.fillMaxWidth()
+            .tvCard(shape = RoundedCornerShape(18.dp), onLongClick = { showNotes = !showNotes }) { if (progress == null) onInstall() }
             .background(Brush.horizontalGradient(listOf(Color(0xFF14532D), Color(0xFF0B2A20))))
             .border(1.dp, Color(0xFF22C55E).copy(alpha = 0.45f), RoundedCornerShape(18.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("⬆️", fontSize = 20.sp)
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f).tvCard(outline = false, shape = RoundedCornerShape(8.dp)) { showNotes = !showNotes }.padding(horizontal = 6.dp, vertical = 2.dp)) {
+            Column(Modifier.weight(1f)) {
                 Text("Yeni sürüm: v$version", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                Text(if (showNotes) "Gizle ▴" else "Yenilikler ▾", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+                Text(if (showNotes) "Yenilikleri gizlemek için basılı tut" else "Yenilikler için basılı tut",
+                    style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
             }
-            if (progress == null) Button(
-                onClick = onInstall,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E), contentColor = Color(0xFF052E16)),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            ) { Text("Güncelle", fontWeight = FontWeight.Bold) }
+            if (progress == null) Text(
+                "Güncelle", fontWeight = FontWeight.Bold, color = Color(0xFF052E16),
+                modifier = Modifier.clip(CircleShape).background(Color(0xFF22C55E)).padding(horizontal = 18.dp, vertical = 9.dp),
+            )
             else Text(if (progress >= 1f) "Kuruluyor…" else "%${(progress * 100).toInt()}", fontWeight = FontWeight.Bold, color = Color(0xFF86EFAC))
         }
         if (progress != null) {
