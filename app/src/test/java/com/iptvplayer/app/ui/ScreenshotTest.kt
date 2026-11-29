@@ -49,6 +49,13 @@ abstract class ScreenshotBase {
 
     protected var activity: MainActivity? = null
 
+    protected fun vm() = androidx.lifecycle.ViewModelProvider(activity!!)[MainViewModel::class.java]
+
+    protected fun goTab(t: Tab) {
+        vm().selectTab(t)
+        rule.waitForIdle()
+    }
+
     protected fun launch() {
         ActivityScenario.launch(MainActivity::class.java).onActivity { activity = it }
         rule.waitForIdle()
@@ -133,7 +140,8 @@ class PhoneListsShot : ScreenshotBase() {
         seed()
         launch()
         save(rule.onRoot(), "2-telefon-listeler")
-        rule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Ulusal Kanallar"))
+        goTab(Tab.LISTS)
+        save(rule.onRoot(), "listelerim-" + (if (activity!!.resources.configuration.screenWidthDp > 700) "tv" else "telefon"))
         rule.onNodeWithText("Ulusal Kanallar", useUnmergedTree = true).performClick()
         rule.waitUntil(5000) { runCatching { rule.onAllNodesWithText("TRT 1", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty().also { check(it) } }.isSuccess }
         save(rule.onRoot(), "3-telefon-kanallar")
@@ -152,7 +160,8 @@ class TvListsShot : ScreenshotBase() {
         seed()
         launch()
         save(rule.onRoot(), "5-tv-listeler")
-        rule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Ulusal Kanallar"))
+        goTab(Tab.LISTS)
+        save(rule.onRoot(), "listelerim-" + (if (activity!!.resources.configuration.screenWidthDp > 700) "tv" else "telefon"))
         rule.onNodeWithText("Ulusal Kanallar", useUnmergedTree = true).performClick()
         rule.waitUntil(5000) { runCatching { rule.onAllNodesWithText("TRT 1", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty().also { check(it) } }.isSuccess }
         save(rule.onRoot(), "6-tv-kanallar")
@@ -173,7 +182,7 @@ class StudioShot : ScreenshotBase() {
         ctx.getSharedPreferences("iptv", Context.MODE_PRIVATE).edit()
             .putString("dub_url", url).putString("dub_pass", "gizli123").putString("dub_voice", "benim-sesim").commit()
         launch()
-        rule.onNodeWithText("Kendi sesinle dublaj", substring = true, useUnmergedTree = true).performClick()
+        vm().openStudio()
         rule.waitUntil(15000) { rule.onAllNodesWithText("Kayıtların", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         save(rule.onRoot(), "8-ses-studyosu")
     }
@@ -201,7 +210,7 @@ class LiveShot : ScreenshotBase() {
             .putString("broken", "http://example.invalid/9.m3u8 " + System.currentTimeMillis()).commit()
         launch()
         save(rule.onRoot(), "9-ana-ekran")
-        rule.onNodeWithText("Canlı TV", useUnmergedTree = true).performClick()
+        goTab(Tab.LIVE)
         rule.waitUntil(8000) { rule.onAllNodesWithText("Türkiye", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         save(rule.onRoot(), "10-canli-tv")
     }
@@ -235,8 +244,11 @@ class FilmsShot : ScreenshotBase() {
         val arr = JSONArray().put(JSONObject().put("id", "f1").put("name", "Filmler").put("source", "archive:films").put("updatedAt", 1795000000000).put("count", films.size))
         ctx.getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putString("playlists", arr.toString()).commit()
         launch()
-        rule.onNodeWithText("Filmler", useUnmergedTree = true).performClick()
+        goTab(Tab.FILMS)
         rule.waitUntil(8000) { rule.onAllNodesWithText("Sırala:", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         save(rule.onRoot(), "11-filmler")
+        goTab(Tab.HOME)
+        rule.waitUntil(8000) { rule.onAllNodesWithText("ÖNE ÇIKAN FİLM", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        save(rule.onRoot(), "12-ana-sayfa")
     }
 }

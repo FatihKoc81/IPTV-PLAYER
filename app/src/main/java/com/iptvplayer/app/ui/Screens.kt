@@ -88,35 +88,6 @@ import com.iptvplayer.app.data.DubConfig
 import com.iptvplayer.app.data.Playlist
 import com.iptvplayer.app.player.PlayerActivity
 
-@Composable
-fun App(vm: MainViewModel) {
-    val open = vm.openPlaylist
-    var settingsFromStudio by remember { mutableStateOf(false) }
-    if (vm.showStudio) {
-        VoiceStudioScreen(vm) { settingsFromStudio = true }
-        if (settingsFromStudio) DubSettingsDialog(vm) { settingsFromStudio = false; vm.loadStudio() }
-    } else if (open == null) {
-        PlaylistsScreen(vm)
-    } else {
-        BackHandler { vm.close() }
-        ChannelsScreen(vm, open)
-    }
-    vm.updateMessage?.let { msg ->
-        AlertDialog(
-            onDismissRequest = { vm.updateMessage = null },
-            confirmButton = { TextButton(onClick = { vm.updateMessage = null }) { Text("Tamam") } },
-            title = { Text("Güncelleme") },
-            text = { Text(msg) },
-        )
-    }
-    vm.message?.let { msg ->
-        AlertDialog(
-            onDismissRequest = { vm.message = null },
-            confirmButton = { TextButton(onClick = { vm.message = null }) { Text("Tamam") } },
-            text = { Text(msg) },
-        )
-    }
-}
 
 // ---------------------------------------------------------------- Listeler
 
@@ -130,130 +101,43 @@ fun Logo(size: Int = 40) {
     ) { Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size((size * 0.62f).dp)) }
 }
 
-@Composable
-private fun PlaylistsScreen(vm: MainViewModel) {
-    var showAdd by remember { mutableStateOf(false) }
-    var showHelp by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
-    var toDelete by remember { mutableStateOf<Playlist?>(null) }
-    val firstFocus = remember { FocusRequester() }
-
-    BoxWithConstraints(Modifier.fillMaxSize().background(BackgroundGradient)) {
-        val wide = maxWidth >= 600.dp
-        Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 32.dp else 16.dp, vertical = 12.dp)) {
-            // Üst çubuk
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Logo()
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("IPTV Player", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("Listelerim · v${Updater.currentName}", style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1)
-                }
-                IconButton(onClick = { showHelp = true }) { Icon(Icons.Default.Info, "Yardım", tint = Muted) }
-                IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Ayarlar", tint = Muted) }
-                if (wide) {
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = { showAdd = true }, modifier = Modifier.focusRequester(firstFocus)) {
-                        Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Liste Ekle")
-                    }
-                } else {
-                    FilledIconButton(onClick = { showAdd = true }, modifier = Modifier.focusRequester(firstFocus)) {
-                        Icon(Icons.Default.Add, "Liste Ekle")
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            if (vm.loading) LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape)) else Spacer(Modifier.height(4.dp))
-            Spacer(Modifier.height(6.dp))
-            val myLists = vm.playlists.filterNot { it.source.startsWith("archive:") }
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                vm.update?.let { u -> item { UpdateCard(u.versionName, u.notes, vm.updateProgress) { vm.downloadAndInstall() } } }
-                item { LiveTvCard(vm.countries.firstOrNull { it.code == "TR" }) { vm.openLive() } }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ArchiveCard("🎬", "Filmler", "Binlerce klasik film", Modifier.weight(1f)) { vm.openArchive(ArchiveSource.SOURCE, "Filmler") }
-                        ArchiveCard("🎞️", "Diziler", "Klasik TV dizileri", Modifier.weight(1f)) { vm.openArchive(ArchiveSource.SOURCE_SERIES, "Diziler") }
-                    }
-                }
-                item { DubCard(vm.dubConfig) { if (vm.studioConnected) vm.openStudio() else showSettings = true } }
-                item {
-                    Column(Modifier.padding(top = 8.dp)) {
-                        Text("Listelerim", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(if (myLists.isEmpty()) "Kendi M3U listeni ekle (sağ üstteki +)" else "Seçenekler için listeye basılı tut",
-                            style = MaterialTheme.typography.bodySmall, color = Muted)
-                    }
-                }
-                items(myLists, key = { it.id }) { p ->
-                    PlaylistRow(p, onOpen = { vm.open(p) }, onRefresh = { vm.refresh(p) }, onDelete = { toDelete = p })
-                }
-                if (myLists.isEmpty()) item {
-                    OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("M3U listesi ekle")
-                    }
-                }
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
-
-    if (showAdd) AddPlaylistDialog(onDismiss = { showAdd = false }) { name, source ->
-        showAdd = false
-        vm.addPlaylist(name, source)
-    }
-    if (showHelp) HelpDialog(vm) { showHelp = false }
-    if (showSettings) DubSettingsDialog(vm) { showSettings = false }
-    toDelete?.let { p ->
-        AlertDialog(
-            onDismissRequest = { toDelete = null },
-            title = { Text("Listeyi sil") },
-            text = { Text("\"${p.name}\" silinsin mi?") },
-            confirmButton = { TextButton(onClick = { vm.delete(p); toDelete = null }) { Text("Sil") } },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Vazgeç") } },
-        )
-    }
-}
 
 @Composable
-private fun UpdateCard(version: String, notes: String, progress: Float?, onInstall: () -> Unit) {
+internal fun UpdateCard(version: String, notes: String, progress: Float?, onInstall: () -> Unit) {
+    var showNotes by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF14532D), Color(0xFF064E3B))))
-            .border(1.dp, Color(0xFF22C55E).copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-            .padding(16.dp)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF14532D), Color(0xFF0B2A20))))
+            .border(1.dp, Color(0xFF22C55E).copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("⬆️", fontSize = 26.sp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Yeni sürüm hazır: v$version", fontWeight = FontWeight.Bold)
-                Text("Şu an: v${Updater.currentName}", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
+            Text("⬆️", fontSize = 20.sp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f).tvCard(outline = false, shape = RoundedCornerShape(8.dp)) { showNotes = !showNotes }.padding(horizontal = 6.dp, vertical = 2.dp)) {
+                Text("Yeni sürüm: v$version", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                Text(if (showNotes) "Gizle ▴" else "Yenilikler ▾", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
             }
-        }
-        if (notes.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Text(notes, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.height(12.dp))
-        if (progress != null) {
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = Color(0xFF22C55E))
-            Spacer(Modifier.height(6.dp))
-            Text(if (progress >= 1f) "Kurulum ekranı açılıyor…" else "İndiriliyor… %${(progress * 100).toInt()}", style = MaterialTheme.typography.bodySmall)
-        } else {
-            Button(
-                onClick = onInstall, modifier = Modifier.fillMaxWidth(),
+            if (progress == null) Button(
+                onClick = onInstall,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E), contentColor = Color(0xFF052E16)),
-            ) { Text("İndir ve kur", fontWeight = FontWeight.Bold) }
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            ) { Text("Güncelle", fontWeight = FontWeight.Bold) }
+            else Text(if (progress >= 1f) "Kuruluyor…" else "%${(progress * 100).toInt()}", fontWeight = FontWeight.Bold, color = Color(0xFF86EFAC))
+        }
+        if (progress != null) {
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), color = Color(0xFF22C55E))
+        }
+        if (showNotes && notes.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(notes, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
         }
     }
 }
 
 @Composable
-private fun ArchiveCard(icon: String, title: String, sub: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun ArchiveCard(icon: String, title: String, sub: String, modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier.tvCard(onClick = onClick)
             .background(Brush.horizontalGradient(listOf(Accent2.copy(alpha = 0.28f), SurfaceColor)))
@@ -270,7 +154,7 @@ private fun ArchiveCard(icon: String, title: String, sub: String, modifier: Modi
 }
 
 @Composable
-private fun LiveTvCard(@Suppress("UNUSED_PARAMETER") tr: com.iptvplayer.app.data.Country?, onClick: () -> Unit) {
+internal fun LiveTvCard(@Suppress("UNUSED_PARAMETER") tr: com.iptvplayer.app.data.Country?, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -293,7 +177,7 @@ private fun LiveTvCard(@Suppress("UNUSED_PARAMETER") tr: com.iptvplayer.app.data
 }
 
 @Composable
-private fun DubCard(cfg: DubConfig, onClick: () -> Unit) {
+internal fun DubCard(cfg: DubConfig, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -323,7 +207,7 @@ private fun DubCard(cfg: DubConfig, onClick: () -> Unit) {
 
 
 @Composable
-private fun PlaylistRow(p: Playlist, onOpen: () -> Unit, onRefresh: () -> Unit, onDelete: () -> Unit) {
+internal fun PlaylistRow(p: Playlist, onOpen: () -> Unit, onRefresh: () -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     Row(
@@ -364,7 +248,7 @@ private fun PlaylistRow(p: Playlist, onOpen: () -> Unit, onRefresh: () -> Unit, 
 }
 
 @Composable
-private fun AddPlaylistDialog(onDismiss: () -> Unit, onAdd: (String, String) -> Unit) {
+internal fun AddPlaylistDialog(onDismiss: () -> Unit, onAdd: (String, String) -> Unit) {
     val context = LocalContext.current
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
@@ -396,11 +280,6 @@ private fun AddPlaylistDialog(onDismiss: () -> Unit, onAdd: (String, String) -> 
                     supportingText = error?.let { { Text(it) } },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Hazır kaynaklar", style = MaterialTheme.typography.labelLarge, color = Muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onAdd("Film Arşivi", ArchiveSource.SOURCE) }, modifier = Modifier.weight(1f)) { Text("🎬 Filmler") }
-                    OutlinedButton(onClick = { onAdd("Türkiye (iptv-org)", SAMPLE_PLAYLIST) }, modifier = Modifier.weight(1f)) { Text("📺 TR TV") }
-                }
                 OutlinedButton(
                     onClick = {
                         try {
@@ -425,7 +304,7 @@ private fun AddPlaylistDialog(onDismiss: () -> Unit, onAdd: (String, String) -> 
 }
 
 @Composable
-private fun HelpDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+internal fun HelpDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     var source by remember { mutableStateOf(vm.updateSource) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -462,7 +341,7 @@ private fun HelpDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 // ---------------------------------------------------------------- Kanallar
 
 @Composable
-private fun ChannelsScreen(vm: MainViewModel, playlist: Playlist) {
+internal fun ChannelsScreen(vm: MainViewModel, playlist: Playlist) {
     val context = LocalContext.current
     val groups = remember(vm.channels, vm.broken) { vm.groups() }
     val visible = remember(vm.channels, vm.selectedGroup, vm.query, vm.favorites, vm.sortMode, vm.recent, vm.broken) { vm.visibleChannels() }
@@ -502,7 +381,7 @@ private fun ChannelsScreen(vm: MainViewModel, playlist: Playlist) {
         Column(Modifier.fillMaxSize()) {
             // Başlık çubuğu
             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { vm.close() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Geri") }
+                IconButton(onClick = { vm.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Geri") }
                 if (searching) {
                     val fr = remember { FocusRequester() }
                     OutlinedTextField(
@@ -618,7 +497,7 @@ private fun ChannelGrid(list: List<Channel>, vm: MainViewModel, play: (Int) -> U
 }
 
 @Composable
-private fun ChannelCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+internal fun ChannelCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     if (c.url.startsWith(ArchiveSource.SCHEME)) { PosterCard(c, favorite, onClick, onLongClick); return }
     Column(
         Modifier
@@ -799,7 +678,7 @@ private fun CountryPicker(countries: List<com.iptvplayer.app.data.Country>, onDi
 
 /** Film/dizi afişi: dil rozeti (Türkçe değilse), yıl, puan, izlenme. */
 @Composable
-private fun PosterCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+internal fun PosterCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     Column(Modifier.tvCard(onLongClick = onLongClick, onClick = onClick).background(MaterialTheme.colorScheme.surface)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Brush.verticalGradient(listOf(Color(0xFF1F2937), Color(0xFF0B1220))))) {
             SubcomposeAsyncImage(

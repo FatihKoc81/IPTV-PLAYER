@@ -130,6 +130,33 @@ class PlaylistStore(private val context: Context) {
         prefs.edit().putString("recent", list.joinToString("\n")).apply()
     }
 
+    // ---- Son izlenen kanal/filmler (ana sayfa sırası için tam bilgiyle)
+    fun recentChannels(): List<Channel> = runCatching {
+        val arr = JSONArray(prefs.getString("recent_ch", "[]"))
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            Channel(
+                name = o.getString("n"), url = o.getString("u"), logo = o.optString("l").ifBlank { null },
+                group = o.optString("g"), userAgent = o.optString("ua").ifBlank { null },
+                referrer = o.optString("r").ifBlank { null }, language = o.optString("lang").ifBlank { null },
+                year = o.optInt("y", 0).takeIf { it > 0 },
+                alternatives = o.optJSONArray("alt")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList(),
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    fun addRecentChannel(c: Channel) {
+        addRecent(c.url)
+        val list = (listOf(c) + recentChannels().filter { it.url != c.url }).take(20)
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(JSONObject().put("n", it.name).put("u", it.url).put("l", it.logo ?: "").put("g", it.group)
+                .put("ua", it.userAgent ?: "").put("r", it.referrer ?: "").put("lang", it.language ?: "")
+                .put("y", it.year ?: 0).put("alt", JSONArray(it.alternatives)))
+        }
+        prefs.edit().putString("recent_ch", arr.toString()).apply()
+    }
+
     // ---- Bozuk yayınlar: adres -> son hata zamanı (12 saat sonra tekrar denenir)
     fun broken(): Map<String, Long> {
         val now = System.currentTimeMillis()

@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.iptvplayer.app.data.Channel
 import com.iptvplayer.app.data.Country
+import com.iptvplayer.app.data.ArchiveSource
 import com.iptvplayer.app.data.LiveTv
 import com.iptvplayer.app.data.DubClient
 import com.iptvplayer.app.data.DubConfig
@@ -51,6 +52,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Uygulama öne geldiğinde: izin ekranından dönüldüyse kuruluma devam et. */
     fun onResume() {
         refreshWatchState()
+        if (tab == Tab.HOME) loadHome()
         if (installAfterPermission && Updater.canInstall(getApplication())) {
             installAfterPermission = false
             downloadAndInstall()
@@ -215,6 +217,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Oynatıcıdan dönünce son izlenenleri ve bozuk listesini tazele. */
     fun refreshWatchState() {
+        recentChannels = store.recentChannels()
         recent = store.recent()
         broken = store.broken()
     }
@@ -259,6 +262,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val r = c.rating ?: return 0.0
         val v = (c.votes ?: 1).toDouble()
         return v / (v + 5) * r + 5 / (v + 5) * 3.0
+    }
+
+    // ---- Sekmeler ve ana sayfa
+    var tab by mutableStateOf(Tab.HOME); private set
+    var homeLive by mutableStateOf<List<Channel>>(emptyList()); private set
+    var homeFilms by mutableStateOf<List<Channel>>(emptyList()); private set
+    var homeSeries by mutableStateOf<List<Channel>>(emptyList()); private set
+    var recentChannels by mutableStateOf(store.recentChannels()); private set
+
+    fun selectTab(t: Tab) {
+        if (t == tab && openPlaylist != null && t != Tab.LISTS) return
+        tab = t
+        when (t) {
+            Tab.HOME -> { close(); loadHome() }
+            Tab.LIVE -> openLive()
+            Tab.FILMS -> openArchive(ArchiveSource.SOURCE, "Filmler")
+            Tab.SERIES -> openArchive(ArchiveSource.SOURCE_SERIES, "Diziler")
+            Tab.LISTS -> close()
+        }
+    }
+
+    /** Geri: açık listeden listelere, sekmeden ana sayfaya. */
+    fun back(): Boolean {
+        if (tab == Tab.LISTS && openPlaylist != null) { close(); return true }
+        if (tab != Tab.HOME) { selectTab(Tab.HOME); return true }
+        return false
+    }
+
+    /** Ana sayfa sıraları: önbellekteki canlı TV, filmler, diziler. */
+    fun loadHome() {
+        recentChannels = store.recentChannels()
+        viewModelScope.launch {
+            runCatching { homeLive = store.liveChannels(store.liveCountry()).filterNot { isBroken(it) }.take(24) }
+            playlists.firstOrNull { it.source == ArchiveSource.SOURCE }?.let { p ->
+                runCatching { homeFilms = store.channels(p).filter { it.views != null }.sortedByDescending { it.views }.take(30) }
+            }
+            playlists.firstOrNull { it.source == ArchiveSource.SOURCE_SERIES }?.let { p ->
+                runCatching {
+                    // Her diziden bir bölüm (en çok izlenen), en popüler diziler önde
+                    homeSeries = store.channels(p).groupBy { it.group }.values
+                        .map { eps -> eps.maxBy { it.views ?: 0 } }.sortedByDescending { it.views ?: 0 }.take(24)
+                }
+            }
+        }
     }
 
     var selectedGroup by mutableStateOf(ALL)
@@ -386,3 +433,5 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val BROKEN = "⚠ Bozuk yayınlar"
     }
 }
+
+enum class Tab(val label: String) { HOME("Ana Sayfa"), LIVE("Canlı TV"), FILMS("Filmler"), SERIES("Diziler"), LISTS("Listelerim") }

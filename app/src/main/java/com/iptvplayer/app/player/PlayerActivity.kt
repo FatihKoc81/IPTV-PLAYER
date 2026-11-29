@@ -285,7 +285,7 @@ class PlayerActivity : ComponentActivity() {
         triedAsHls = false
         altIndex = 0
         resumeMs = 0
-        store.addRecent(channels[index].url)
+        store.addRecentChannel(channels[index])
         prepare(channels[index], forceHls = false)
         showInfo("${index + 1}. ${channels[index].name}\n${channels[index].group}")
     }
