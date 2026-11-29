@@ -42,6 +42,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.iptvplayer.app.data.ArchiveSource
+import com.iptvplayer.app.data.YoutubeSource
 import com.iptvplayer.app.data.Channel
 import com.iptvplayer.app.data.PlaylistStore
 import kotlin.math.abs
@@ -506,6 +507,11 @@ class PlayerActivity : ComponentActivity() {
         private var startIndex = 0
 
         fun start(context: Context, list: List<Channel>, index: Int, dub: Boolean = false) {
+            // YouTube filmleri YouTube'un kendi oynatıcısında açılır
+            list.getOrNull(index)?.takeIf { YoutubeSource.isYoutube(it.url) }?.let {
+                PlaylistStore(context).addRecentChannel(it)
+                YoutubeSource.open(context, it); return
+            }
             queue = list
             startIndex = index
             context.startActivity(Intent(context, PlayerActivity::class.java).putExtra(EXTRA_DUB, dub))

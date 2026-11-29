@@ -295,7 +295,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
                 items(vm.homeGenres.map { it.first }) { g -> GenreTile(g, wide) { vm.openGenre(g) } }
             }
         }
-        val recentFilms = vm.recentChannels.filter { it.url.startsWith(ArchiveSource.SCHEME) || it.kind == "movie" }
+        val recentFilms = vm.recentChannels.filter { it.isVod && !it.isSeries }
         if (kind == Tab.HOME && recentFilms.isNotEmpty()) item {
             ExpandRow("İzlemeye devam et", recentFilms, wide, pad) { c ->
                 if (c.url.startsWith(ArchiveSource.SCHEME) || c.url.startsWith("https://archive.org")) open(c)
@@ -304,6 +304,13 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
         }
         if (kind != Tab.SERIES && vm.allFilms.size >= 10) item {
             ExpandRow("Bugünün en çok izlenen 10 filmi", vm.allFilms.take(10), wide, pad, numbered = true, onOpen = open)
+        }
+        // YouTube'daki resmi tam filmler (Türkçe): en popülerler + türlere göre
+        if (kind == Tab.HOME && vm.youtubeFilms.isNotEmpty()) {
+            item { ExpandRow("YouTube'da Türk filmleri", vm.youtubeFilms.take(30), wide, pad, onOpen = open) }
+            vm.youtubeFilms.groupBy { it.group }.entries.sortedByDescending { it.value.size }.forEach { (g, list) ->
+                if (list.size >= 4) item(key = "yt_$g") { ExpandRow("$g · YouTube", list.take(30), wide, pad, onOpen = open) }
+            }
         }
         if (kind == Tab.SERIES && vm.allSeries.size >= 10) item {
             ExpandRow("En çok izlenen 10 dizi", vm.allSeries.take(10), wide, pad, numbered = true, onOpen = open)
