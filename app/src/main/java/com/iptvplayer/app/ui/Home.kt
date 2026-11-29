@@ -274,7 +274,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
 @Composable
 private fun HeroCard(c: Channel, wide: Boolean, focus: FocusRequester, dots: Pair<Int, Int>, onPlay: () -> Unit, onInfo: () -> Unit) {
     Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 2.45f else 0.82f).clip(RoundedCornerShape(16.dp))) {
-        androidx.compose.animation.Crossfade(targetState = c.logo, label = "hero") { img ->
+        androidx.compose.animation.Crossfade(targetState = if (wide) c.backdrop ?: c.logo else c.logo ?: c.backdrop, label = "hero") { img ->
             SubcomposeAsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                 error = { Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF3A3A3A), Color(0xFF111111))))) })
         }
@@ -354,7 +354,7 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                             .tvCard(outline = false, shape = RoundedCornerShape(6.dp)) { onOpen(c) }
                             .background(SurfaceColor)
                     ) {
-                        SubcomposeAsyncImage(model = c.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                        SubcomposeAsyncImage(model = if (expanded) c.backdrop ?: c.logo else c.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                             error = { Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
                                 Text(displayTitle(c), color = Color.White, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 4) } })
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.9f))))
@@ -405,7 +405,7 @@ private fun displayTitle(c: Channel) = M3uParser.cleanName(c.name).replace(Regex
 
 private fun metaLine(c: Channel) = listOfNotNull(
     if (c.isSeries) "Dizi" else "Film", c.group.takeIf { it.isNotBlank() }, c.year?.toString(),
-    c.rating?.let { "★ %.1f".format(it) }, c.language?.let { Lang.badge(it) },
+    (c.score?.let { "★ %.1f".format(it) } ?: c.rating?.let { "★ %.1f/5".format(it) }), c.language?.let { Lang.badge(it) },
 ).joinToString("  •  ")
 
 // ---------------------------------------------------------------- Detay
@@ -416,7 +416,7 @@ private fun DetailsOverlay(vm: MainViewModel, c: Channel, wide: Boolean) {
     val context = LocalContext.current
     val playFocus = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(Background)) {
-        SubcomposeAsyncImage(model = c.logo, contentDescription = null, contentScale = ContentScale.Crop,
+        SubcomposeAsyncImage(model = c.backdrop ?: c.logo, contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxWidth().aspectRatio(if (wide) 2.2f else 1.2f))
         Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 2.2f else 1.2f).background(Brush.verticalGradient(0.2f to Color.Transparent, 1f to Background)))
         if (wide) Box(Modifier.fillMaxWidth().aspectRatio(2.2f).background(Brush.horizontalGradient(0f to Background, 0.65f to Color.Transparent)))
@@ -427,6 +427,7 @@ private fun DetailsOverlay(vm: MainViewModel, c: Channel, wide: Boolean) {
                     Text(displayTitle(c), style = (if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium)
                         .copy(fontWeight = FontWeight.Black), color = Color.White)
                     Spacer(Modifier.height(8.dp))
+                    c.originalName?.let { Text(M3uParser.cleanName(it), color = Muted, style = MaterialTheme.typography.bodyMedium) }
                     Text(metaLine(c), color = Color.White, fontWeight = FontWeight.SemiBold)
                     c.views?.let { Text(formatViews(it), color = Muted, style = MaterialTheme.typography.bodySmall) }
                     Spacer(Modifier.height(10.dp))

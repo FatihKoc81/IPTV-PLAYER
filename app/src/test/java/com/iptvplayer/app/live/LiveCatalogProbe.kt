@@ -14,7 +14,7 @@ class LiveCatalogProbe {
     @Test
     fun probe() {
         Assume.assumeTrue(System.getenv("LIVE_PROBE") != null)
-        val films = M3uParser.parse(ArchiveSource.buildM3u(maxItems = 50))
+        val films = M3uParser.parse(ArchiveSource.buildM3u(maxItems = 25000))
         println("FILMS ${films.size}")
         films.groupingBy { it.group }.eachCount().entries.sortedByDescending { it.value }.forEach { println("  G ${it.key}: ${it.value}") }
         println("  desc ${films.count { it.description != null }}  lang ${films.groupingBy { it.language }.eachCount()}")

@@ -19,6 +19,12 @@ data class Channel(
     val description: String? = null,
     /** "live", "movie", "series" (Xtream / arşiv) */
     val kind: String? = null,
+    /** Geniş arka plan görseli (TMDB) */
+    val backdrop: String? = null,
+    /** TMDB puanı (10 üzerinden) */
+    val score: Double? = null,
+    /** Özgün ad (Türkçe ad gösteriliyorsa) */
+    val originalName: String? = null,
 ) {
     val isSeries: Boolean get() = url.startsWith("archive-series://") || url.startsWith("xtream-series://")
     val isVod: Boolean get() = kind == "movie" || isSeries || url.startsWith("archive://")

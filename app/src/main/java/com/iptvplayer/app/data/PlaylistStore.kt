@@ -284,7 +284,7 @@ class PlaylistStore(private val context: Context) {
     }
 
     companion object {
-        const val CATALOG_VERSION = 2
+        const val CATALOG_VERSION = 3
         const val USER_AGENT = "Mozilla/5.0 (Linux; Android 10) IPTVPlayer/1.0"
         private const val KEY_PLAYLISTS = "playlists"
         private const val KEY_FAVORITES = "favorites"

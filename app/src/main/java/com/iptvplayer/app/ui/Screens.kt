@@ -355,6 +355,8 @@ internal fun HelpDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     )
                 }
                 item { Text("Sürüm: v${Updater.currentName}", fontWeight = FontWeight.SemiBold) }
+                item { Text("Film afişleri ve bilgileri TMDB'den alınır. Bu ürün TMDB API'sini kullanır ancak TMDB tarafından onaylanmamış ya da sertifikalandırılmamıştır.",
+                    style = MaterialTheme.typography.bodySmall, color = Muted) }
                 item {
                     OutlinedTextField(source, { source = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         label = { Text("Güncelleme kaynağı") },
@@ -741,7 +743,7 @@ internal fun PosterCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLo
         if (showTitle) Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
             Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White,
                 style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-            val meta = listOfNotNull(c.year?.toString(), c.rating?.let { "★ %.1f".format(it) }).joinToString(" · ")
+            val meta = listOfNotNull(c.year?.toString(), c.score?.let { "★ %.1f".format(it) } ?: c.rating?.let { "★ %.1f".format(it) }).joinToString(" · ")
             if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall, color = Color(0xFF46D369))
         }
     }

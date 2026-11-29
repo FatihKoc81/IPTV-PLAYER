@@ -64,20 +64,23 @@ object ArchiveSource {
     }
 
     private fun buildFor(q: String, maxItems: Int, series: Boolean): String {
+        // Tarama servisi: 10.000 sonuç sınırı yok (imleçle sayfalanır)
+        val fields = "identifier,title,year,collection,downloads,avg_rating,num_reviews,language,description,subject"
+        val all = ArrayList<JSONObject>()
+        var cursor: String? = null
+        do {
+            val url = "https://archive.org/services/search/v1/scrape?q=${enc(q)}&fields=$fields&count=10000" +
+                (cursor?.let { "&cursor=${enc(it)}" } ?: "")
+            val o = JSONObject(get(url))
+            val items = o.optJSONArray("items") ?: JSONArray()
+            for (i in 0 until items.length()) all += items.getJSONObject(i)
+            cursor = o.optString("cursor").ifBlank { null }
+        } while (cursor != null && all.size < 60_000)
+        all.sortByDescending { it.optLong("downloads", 0) }
+        val docs = JSONArray()
+        all.take(maxItems).forEach { docs.put(it) }
         val sb = StringBuilder("#EXTM3U\n")
-        var page = 1
-        var count = 0
-        val seen = HashSet<String>()
-        while (count < maxItems) {
-            val url = "https://archive.org/advancedsearch.php?q=${enc(q)}" +
-                "&fl[]=identifier&fl[]=title&fl[]=year&fl[]=collection&fl[]=downloads&fl[]=avg_rating&fl[]=num_reviews&fl[]=language&fl[]=description&fl[]=subject" +
-                "&sort[]=${enc("downloads desc")}" +
-                "&rows=1000&page=$page&output=json"
-            val docs = JSONObject(get(url)).getJSONObject("response").getJSONArray("docs")
-            if (docs.length() == 0) break
-            count += appendDocs(docs, sb, seen, maxItems - count, series)
-            page++
-        }
+        val count = appendDocs(docs, sb, HashSet(), maxItems, series)
         if (count == 0) throw IOException(if (series) "Bu aramada dizi bulunamadı." else "Film arşivine ulaşılamadı.")
         return sb.toString()
     }

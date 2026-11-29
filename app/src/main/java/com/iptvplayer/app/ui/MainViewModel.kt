@@ -259,6 +259,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun shouldAutoDub(c: Channel) = autoDub && dubConfig.isComplete && Lang.isForeign(c.language)
 
     private fun bayesRating(c: Channel): Double {
+        c.score?.let { return it / 2 }
         val r = c.rating ?: return 0.0
         val v = (c.votes ?: 1).toDouble()
         return v / (v + 5) * r + 5 / (v + 5) * 3.0
@@ -340,7 +341,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (stale || list.none { it.description != null } || list.none { it.views != null }) {
             runCatching { store.refresh(p) }.onSuccess { p = it.first; list = it.second; playlists = store.playlists(); store.markCatalogVersion(source) }
         }
-        return list.filterNot { isBroken(it) }.sortedByDescending { it.views ?: 0 }
+        val pack = withContext(Dispatchers.IO) { com.iptvplayer.app.data.TmdbPack.load(getApplication()) }
+        return list.filterNot { isBroken(it) }.map { com.iptvplayer.app.data.TmdbPack.enrich(it, pack) }
+            .sortedByDescending { it.views ?: 0 }
     }
 
     /** Tür kutusuna basınca: Filmler ızgarası o türle açılır. */
@@ -348,7 +351,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         tab = Tab.FILMS
         val p = playlists.firstOrNull { it.source == ArchiveSource.SOURCE } ?: return
         work {
-            channels = store.channels(p)
+            channels = allFilms.ifEmpty { store.channels(p) }
             sortMode = SortMode.POPULAR
             query = ""
             selectedGroup = genre
