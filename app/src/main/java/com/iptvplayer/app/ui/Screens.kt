@@ -444,10 +444,11 @@ internal fun ChannelsScreen(vm: MainViewModel, playlist: Playlist) {
                     }
                     Column(Modifier.weight(1f).padding(start = 8.dp)) {
                         if (country == null) Text(playlist.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${visible.size} " + (when (playlist.source) { ArchiveSource.SOURCE -> "film"; ArchiveSource.SOURCE_SERIES -> "bölüm"; else -> "kanal" }) + " · ${vm.selectedGroup}", style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1)
+                        Text("${visible.size} " + (when { playlist.source == ArchiveSource.SOURCE -> "film"; playlist.source == ArchiveSource.SOURCE_SERIES -> "dizi"
+                            playlist.source.startsWith("youtube:") -> if (vm.tab == Tab.SERIES) "dizi" else "film"; else -> "kanal" }) + " · ${vm.selectedGroup}", style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1)
                     }
                     IconButton(onClick = { searching = true }) { Icon(Icons.Default.Search, "Ara") }
-                    IconButton(onClick = { vm.refresh(playlist) }) { Icon(Icons.Default.Refresh, "Güncelle") }
+                    if (!playlist.source.startsWith("youtube:")) IconButton(onClick = { vm.refresh(playlist) }) { Icon(Icons.Default.Refresh, "Güncelle") }
                 }
             }
             if (vm.loading) LinearProgressIndicator(Modifier.fillMaxWidth())

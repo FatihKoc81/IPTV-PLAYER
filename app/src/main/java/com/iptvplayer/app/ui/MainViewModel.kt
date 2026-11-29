@@ -234,7 +234,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var autoDub by mutableStateOf(store.autoDub()); private set
     fun setAutoDubPref(v: Boolean) { autoDub = v; store.setAutoDub(v) }
 
-    val isArchive get() = openPlaylist?.source?.startsWith("archive:") == true
+    val isArchive get() = openPlaylist?.source?.let { it.startsWith("archive:") || it.startsWith("youtube:") } == true
 
     /** Filmler / Diziler: yoksa listeyi ekler, varsa açar. */
     fun openArchive(source: String, name: String) {
@@ -353,17 +353,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Tür kutusuna basınca: Filmler ızgarası o türle açılır. */
-    fun openGenre(genre: String) {
-        tab = Tab.FILMS
-        val p = playlists.firstOrNull { it.source == ArchiveSource.SOURCE } ?: return
-        work {
-            channels = allFilms.ifEmpty { store.channels(p) }
-            sortMode = SortMode.POPULAR
-            query = ""
-            selectedGroup = genre
-            openPlaylist = p
-        }
+    /** "Tümü": bir kategorinin tamamını izlenme sırasına göre ızgarada açar. */
+    fun openAll(title: String, list: List<Channel>, group: String = ALL, inTab: Tab = Tab.FILMS) {
+        tab = inTab
+        channels = list
+        sortMode = SortMode.POPULAR
+        query = ""
+        selectedGroup = group
+        openPlaylist = Playlist("all_$title", title, "youtube:" + title, System.currentTimeMillis(), list.size)
     }
+
+    fun openGenre(genre: String) = openAll("Filmler", allFilms, group = genre)
 
     fun searchResults(): List<Channel> {
         val q = searchQuery.trim()
@@ -416,7 +416,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (settingsOpen) { settingsOpen = false; return true }
         if (details != null) { details = null; return true }
         if (searchOpen) { searchOpen = false; return true }
-        if ((tab == Tab.LISTS || tab == Tab.FILMS || tab == Tab.SERIES) && openPlaylist != null) { close(); return true }
+        if (tab == Tab.FILMS && openPlaylist != null) { selectTab(Tab.HOME); return true }
+        if ((tab == Tab.LISTS || tab == Tab.SERIES) && openPlaylist != null) { close(); return true }
         if (tab != Tab.HOME) { selectTab(Tab.HOME); return true }
         return false
     }

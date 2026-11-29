@@ -272,6 +272,12 @@ class TvHomeShot : ScreenshotBase() {
         vm().loadCatalog()
         rule.waitUntil(8000) { rule.onAllNodesWithText("Oynat", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         save(rule.onRoot(), "13-tv-ana-sayfa")
+        rule.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().indices.firstNotNullOfOrNull { i -> runCatching { rule.onAllNodes(hasScrollToNodeAction())[i].performScrollToNode(hasText("Bugünün en çok izlenen 10 filmi")) }.getOrNull() }
+        save(rule.onRoot(), "21-tumu-dugmesi")
+        vm().openAll("Filmler", vm().allFilms, group = "Komedi"); rule.waitForIdle()
+        save(rule.onRoot(), "22-kategori-tumu")
+        check(vm().visibleChannels().zipWithNext().all { (a, b) -> (a.views ?: 0) >= (b.views ?: 0) }) { "izlenme sırası yanlış" }
+        vm().back(); rule.waitForIdle(); check(vm().tab == Tab.HOME && vm().openPlaylist == null)
         goTab(Tab.SERIES)
         save(rule.onRoot(), "14-tv-diziler")
         goTab(Tab.HOME)

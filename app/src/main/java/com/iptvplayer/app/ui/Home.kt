@@ -303,27 +303,33 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
             }
         }
         if (kind != Tab.SERIES && vm.allFilms.size >= 10) item {
-            ExpandRow("Bugünün en çok izlenen 10 filmi", vm.allFilms.take(10), wide, pad, numbered = true, onOpen = open)
+            ExpandRow("Bugünün en çok izlenen 10 filmi", vm.allFilms.take(10), wide, pad, numbered = true,
+                onAll = { vm.openAll("Tüm filmler", vm.allFilms) }, onOpen = open)
         }
         // YouTube'daki resmi tam filmler (Türkçe): en popülerler + türlere göre
         if (kind == Tab.HOME && vm.youtubeFilms.isNotEmpty()) {
-            item { ExpandRow("YouTube'da Türk filmleri", vm.youtubeFilms.take(30), wide, pad, onOpen = open) }
+            item { ExpandRow("YouTube'da Türk filmleri", vm.youtubeFilms.take(30), wide, pad,
+                onAll = { vm.openAll("YouTube filmleri", vm.youtubeFilms) }, onOpen = open) }
             vm.youtubeFilms.groupBy { it.group }.entries.sortedByDescending { it.value.size }.forEach { (g, list) ->
-                if (list.size >= 4) item(key = "yt_$g") { ExpandRow("$g · YouTube", list.take(30), wide, pad, onOpen = open) }
+                if (list.size >= 4) item(key = "yt_$g") { ExpandRow("$g · YouTube", list.take(30), wide, pad,
+                    onAll = { vm.openAll("YouTube filmleri", vm.youtubeFilms, group = g) }, onOpen = open) }
             }
         }
         if (kind == Tab.SERIES && vm.allSeries.size >= 10) item {
-            ExpandRow("En çok izlenen 10 dizi", vm.allSeries.take(10), wide, pad, numbered = true, onOpen = open)
+            ExpandRow("En çok izlenen 10 dizi", vm.allSeries.take(10), wide, pad, numbered = true,
+                onAll = { vm.openAll("Tüm diziler", vm.allSeries, inTab = Tab.SERIES) }, onOpen = open)
         }
         if (kind == Tab.SERIES) {
             vm.allSeries.groupBy { it.group }.entries.sortedBy { it.key }.forEach { (decade, list) ->
-                item(key = "s_$decade") { ExpandRow("$decade dizileri", list.take(25), wide, pad, onOpen = open) }
+                item(key = "s_$decade") { ExpandRow("$decade dizileri", list.take(25), wide, pad,
+                    onAll = { vm.openAll("Diziler", vm.allSeries, group = decade, inTab = Tab.SERIES) }, onOpen = open) }
             }
         }
         if (kind != Tab.SERIES) {
             // Ana sayfa: tüm film kategorileri sırayla, en aşağıya kadar
             vm.homeGenres.forEach { (genre, list) ->
-                item(key = "g_$genre") { ExpandRow(genre, list, wide, pad, onOpen = open) }
+                item(key = "g_$genre") { ExpandRow(genre, list, wide, pad,
+                    onAll = { vm.openAll("Filmler", vm.allFilms, group = genre) }, onOpen = open) }
             }
         }
         if (kind == Tab.HOME && vm.homeMovieChannels.isNotEmpty()) item {
@@ -393,12 +399,18 @@ private fun GenreTile(name: String, wide: Boolean, onClick: () -> Unit) {
 
 /** Kart sırası: TV'de odaklanan kart yataya genişler, altında bilgisi görünür. */
 @Composable
-private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp, numbered: Boolean = false, onOpen: (Channel) -> Unit) {
+private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp, numbered: Boolean = false,
+                      onAll: (() -> Unit)? = null, onOpen: (Channel) -> Unit) {
     var focused by remember(list) { mutableIntStateOf(-1) }
     val h = if (wide) 200.dp else 160.dp
     Column {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White,
-            modifier = Modifier.padding(horizontal = pad, vertical = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(start = pad, end = pad / 2), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White,
+                modifier = Modifier.weight(1f).padding(vertical = 4.dp))
+            if (onAll != null) Text("Tümü ›", color = Color.White, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.tvCard(outline = false, shape = CircleShape, onClick = onAll)
+                    .background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 6.dp))
+        }
         LazyRow(contentPadding = PaddingValues(horizontal = pad, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(if (numbered) 0.dp else 8.dp),
             verticalAlignment = Alignment.Bottom) {
             itemsIndexed(list) { i, c ->
