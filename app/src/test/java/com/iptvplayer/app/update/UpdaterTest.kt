@@ -1,0 +1,47 @@
+package com.iptvplayer.app.update
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class UpdaterTest {
+    @Test
+    fun parsesGithubRelease() {
+        val json = """{"tag_name":"v1.0.42","body":"Yeni özellikler","assets":[
+            {"name":"notes.txt","browser_download_url":"https://x/notes.txt","size":10},
+            {"name":"IPTV-Player.apk","browser_download_url":"https://github.com/o/r/releases/download/v1.0.42/IPTV-Player.apk","size":2500000}]}"""
+        val u = Updater.parse(json)!!
+        assertEquals(42, u.versionCode)
+        assertEquals("1.0.42", u.versionName)
+        assertEquals(2500000L, u.sizeBytes)
+        assertEquals("https://github.com/o/r/releases/download/v1.0.42/IPTV-Player.apk", u.apkUrl)
+    }
+
+    @Test
+    fun parsesGitlabRelease() {
+        val json = """{"tag_name":"v1.0.9","description":"Notlar","assets":{"count":2,"sources":[],"links":[
+            {"name":"IPTV-Player.apk","url":"https://gitlab.com/g/p/-/package_files/1/download","direct_asset_url":"https://gitlab.com/g/p/-/releases/v1.0.9/downloads/IPTV-Player.apk"}]}}"""
+        val u = Updater.parse(json)!!
+        assertEquals(9, u.versionCode)
+        assertEquals("https://gitlab.com/g/p/-/releases/v1.0.9/downloads/IPTV-Player.apk", u.apkUrl)
+        assertEquals("https://gitlab.com/api/v4/projects/g%2Fp/releases/permalink/latest", Updater.latestUrl("https://gitlab.com/g/p"))
+    }
+
+    @Test
+    fun buildsApiUrls() {
+        assertEquals("https://codeberg.org/api/v1/repos/ali/iptv/releases/latest", Updater.latestUrl("https://codeberg.org/ali/iptv/"))
+        assertEquals("https://api.github.com/repos/ali/iptv/releases/latest", Updater.latestUrl("ali/iptv"))
+        assertEquals("https://api.github.com/repos/ali/iptv/releases/latest", Updater.latestUrl("github.com/ali/iptv"))
+    }
+
+    @Test
+    fun noApkMeansNoUpdate() {
+        assertNull(Updater.parse("""{"tag_name":"v1.0.3","assets":[]}"""))
+        assertEquals(7, Updater.versionFromTag("v1.0.7"))
+    }
+}

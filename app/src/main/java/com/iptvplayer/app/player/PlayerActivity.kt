@@ -1,0 +1,397 @@
+package com.iptvplayer.app.player
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import com.iptvplayer.app.data.DubClient
+import com.iptvplayer.app.data.DubStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.PlayerView
+import com.iptvplayer.app.data.ArchiveSource
+import com.iptvplayer.app.data.Channel
+import com.iptvplayer.app.data.PlaylistStore
+import kotlin.math.abs
+
+@OptIn(UnstableApi::class)
+class PlayerActivity : ComponentActivity() {
+
+    private var player: ExoPlayer? = null
+    private lateinit var playerView: PlayerView
+    private lateinit var info: TextView
+    private lateinit var channels: List<Channel>
+    private var index = 0
+    private var triedAsHls = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val hideInfo = Runnable { info.visibility = View.GONE }
+    private lateinit var gestures: GestureDetector
+    private var resumeMs = 0L
+    private var resumeAfterResolve = 0L
+
+    // ---- Dublaj (F-STUDIO) ----
+    private var dubMode = false
+    private var dubClient: DubClient? = null
+    private var dubStatus: DubStatus? = null
+    private var dubPlayer: ExoPlayer? = null
+    private var dubPollJob: Job? = null
+    private var pausedForDub = false
+    private var requestedChunk = -1
+    private val dubSync = object : Runnable {
+        override fun run() {
+            syncDub()
+            handler.postDelayed(this, 250)
+        }
+    }
+
+    @SuppressLint("SetTextI18n")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        channels = queue
+        if (channels.isEmpty()) { finish(); return }
+        index = (savedInstanceState?.getInt(KEY_INDEX) ?: startIndex).coerceIn(channels.indices)
+        resumeMs = savedInstanceState?.getLong(KEY_POS) ?: 0L
+        dubMode = intent.getBooleanExtra(EXTRA_DUB, false)
+
+        playerView = PlayerView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            keepScreenOn = true
+            controllerShowTimeoutMs = 3000
+            setShowNextButton(false)
+            setShowPreviousButton(false)
+            isFocusable = true
+        }
+        info = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setBackgroundColor(0xAA000000.toInt())
+            val p = (16 * resources.displayMetrics.density).toInt()
+            setPadding(p, p / 2, p, p / 2)
+        }
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(playerView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            val m = (24 * resources.displayMetrics.density).toInt()
+            addView(info, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { setMargins(m, m, m, m) })
+        }
+        setContentView(root)
+        playerView.requestFocus()
+
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+
+        // Telefonda yukarı/aşağı kaydırarak kanal değiştirme
+        gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                if (!dubMode && abs(vy) > abs(vx) * 1.5f && abs(vy) > 1200) {
+                    if (vy < 0) play(index + 1) else play(index - 1)
+                    return true
+                }
+                return false
+            }
+        })
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!::channels.isInitialized || channels.isEmpty()) return
+        val p = ExoPlayer.Builder(this).build()
+        p.addListener(listener)
+        p.playWhenReady = true
+        player = p
+        playerView.player = p
+        val resume = resumeMs
+        play(index)
+        if (resume > 0) {
+            if (ArchiveSource.isArchive(channels[index].url) && resolved[channels[index].url] == null) resumeAfterResolve = resume
+            else p.seekTo(resume)
+        }
+        if (dubMode) startDub()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        player?.let { if (!it.isCurrentMediaItemLive) resumeMs = it.currentPosition }
+        stopDub()
+        player?.release()
+        player = null
+        handler.removeCallbacks(hideInfo)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_INDEX, index)
+        outState.putLong(KEY_POS, player?.currentPosition ?: resumeMs)
+    }
+
+    // ---------------------------------------------------------------- Dublaj
+    private fun startDub() {
+        val cfg = PlaylistStore(this).dubConfig()
+        if (!cfg.isComplete) {
+            showInfo("Dublaj ayarları eksik (⚙ Ayarlar)", sticky = true)
+            dubMode = false
+            return
+        }
+        val client = DubClient(cfg)
+        dubClient = client
+        val http = DefaultHttpDataSource.Factory()
+            .setDefaultRequestProperties(mapOf("X-Api-Key" to client.password))
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(60_000)
+        dubPlayer = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)))
+            .build()
+        player?.volume = 0f
+        player?.pause()
+        pausedForDub = true
+        requestedChunk = -1
+        showInfo("🎙 Dublaj sunucusuna bağlanılıyor…", sticky = true)
+        val ch = channels[index]
+        dubPollJob = lifecycleScope.launch {
+            try {
+                val pos = (resumeMs.coerceAtLeast(player?.currentPosition ?: 0L)) / 1000.0
+                val url = realUrl(ch)
+                dubStatus = withContext(Dispatchers.IO) { client.start(url, ch.userAgent, ch.referrer, pos) }
+                handler.post(dubSync)
+                var failures = 0
+                while (isActive) {
+                    delay(3000)
+                    val id = dubStatus?.id ?: break
+                    // Geçici ağ kopmalarında hemen vazgeçme; 5 kez üst üste başarısızsa hata ver
+                    val r = runCatching { withContext(Dispatchers.IO) { client.status(id) } }
+                    r.onSuccess { dubStatus = it; failures = 0 }
+                    r.onFailure { if (++failures >= 5) throw it }
+                }
+            } catch (e: Exception) {
+                if (!isActive) return@launch
+                handler.removeCallbacks(dubSync)
+                dubPlayer?.release()
+                dubPlayer = null
+                player?.volume = 1f
+                if (pausedForDub) player?.play()
+                pausedForDub = false
+                showInfo("Dublaj açılamadı: ${e.message}\nOrijinal sesle devam ediliyor.", sticky = true)
+            }
+        }
+    }
+
+    private fun stopDub() {
+        handler.removeCallbacks(dubSync)
+        dubPollJob?.cancel()
+        dubPollJob = null
+        dubPlayer?.release()
+        dubPlayer = null
+        dubStatus = null
+    }
+
+    /** Dublaj sesini videonun konumuna kilitler; hazır olmayan kısımda videoyu bekletir. */
+    private fun syncDub() {
+        val main = player ?: return
+        val dp = dubPlayer ?: return
+        val st = dubStatus ?: return
+        val client = dubClient ?: return
+        if (st.error != null) {
+            dp.pause()
+            main.volume = 1f
+            if (pausedForDub) { pausedForDub = false; main.play() }
+            showInfo("Dublaj hatası: ${st.error}\nOrijinal sesle devam ediliyor.", sticky = true)
+            return
+        }
+        val chunkMs = (st.chunkSec * 1000).toLong()
+        val pos = main.currentPosition
+        val k = (pos / chunkMs).toInt().coerceAtMost(st.chunks - 1)
+        val offset = pos - k * chunkMs
+
+        if (k in st.ready) {
+            main.volume = 0f
+            if (pausedForDub) {
+                pausedForDub = false
+                main.play()
+                handler.removeCallbacks(hideInfo)
+                info.visibility = View.GONE
+            }
+            val current = dp.currentMediaItem?.mediaId?.toIntOrNull()
+            if (current != k) {
+                val items = mutableListOf(dubItem(client, st.id, k))
+                if (k + 1 in st.ready) items += dubItem(client, st.id, k + 1)
+                dp.setMediaItems(items, 0, offset)
+                dp.prepare()
+            } else {
+                if (dp.mediaItemCount == 1 && k + 1 in st.ready) dp.addMediaItem(dubItem(client, st.id, k + 1))
+                if (dp.playbackState == Player.STATE_READY && abs(dp.currentPosition - offset) > 300) dp.seekTo(offset)
+            }
+            dp.playWhenReady = main.playWhenReady && main.playbackState == Player.STATE_READY
+        } else {
+            dp.pause()
+            if (main.playWhenReady) {
+                main.pause()
+                pausedForDub = true
+            }
+            if (requestedChunk != k) {
+                requestedChunk = k
+                lifecycleScope.launch {
+                    runCatching { dubStatus = withContext(Dispatchers.IO) { client.seek(st.id, pos / 1000.0) } }
+                }
+            }
+            val readyMin = st.ready.count { it >= k } * st.chunkSec / 60
+            val working = if (st.workingOn != null) "işleniyor: ${st.workingOn * st.chunkSec.toInt() / 60}. dk" else "sırada"
+            showInfo("🎙 Dublaj hazırlanıyor… ($working)\nBuradan sonrası hazır: ${"%.0f".format(readyMin)} dk", sticky = true)
+        }
+    }
+
+    private fun dubItem(client: DubClient, id: String, k: Int) =
+        MediaItem.Builder().setUri(client.chunkUrl(id, k)).setMediaId(k.toString()).build()
+
+    private fun play(i: Int) {
+        val n = channels.size
+        index = ((i % n) + n) % n
+        triedAsHls = false
+        resumeMs = 0
+        prepare(channels[index], forceHls = false)
+        showInfo("${index + 1}. ${channels[index].name}\n${channels[index].group}")
+    }
+
+    private val resolved = HashMap<String, String>()
+
+    /** archive:// gibi sanal adresleri gerçek video adresine çevirir. */
+    private suspend fun realUrl(ch: Channel): String {
+        if (!ArchiveSource.isArchive(ch.url)) return ch.url
+        resolved[ch.url]?.let { return it }
+        return withContext(Dispatchers.IO) { ArchiveSource.resolve(ch.url) }.also { resolved[ch.url] = it }
+    }
+
+    private fun prepare(ch: Channel, forceHls: Boolean) {
+        if (ArchiveSource.isArchive(ch.url) && resolved[ch.url] == null) {
+            showInfo("${ch.name}\nFilm hazırlanıyor…", sticky = true)
+            val target = index
+            lifecycleScope.launch {
+                try {
+                    realUrl(ch)
+                    if (index == target) {
+                        prepare(ch, forceHls)
+                        if (resumeAfterResolve > 0) player?.seekTo(resumeAfterResolve)
+                        resumeAfterResolve = 0
+                        showInfo("${index + 1}. ${ch.name}\n${ch.group}")
+                    }
+                } catch (e: Exception) {
+                    showInfo("${ch.name}\nAçılamadı: ${e.message}", sticky = true)
+                }
+            }
+            return
+        }
+        val playUrl = resolved[ch.url] ?: ch.url
+        val p = player ?: return
+        val headers = buildMap { ch.referrer?.let { put("Referer", it) } }
+        val http = DefaultHttpDataSource.Factory()
+            .setUserAgent(ch.userAgent ?: PlaylistStore.USER_AGENT)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
+            .setDefaultRequestProperties(headers)
+        val item = MediaItem.Builder().setUri(playUrl).apply {
+            if (forceHls || playUrl.contains(".m3u8", ignoreCase = true)) setMimeType(MimeTypes.APPLICATION_M3U8)
+        }.build()
+        val source = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)).createMediaSource(item)
+        p.setMediaSource(source)
+        p.prepare()
+        p.play()
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onPlayerError(error: PlaybackException) {
+            val p = player ?: return
+            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                p.seekToDefaultPosition()
+                p.prepare()
+                return
+            }
+            val ch = channels[index]
+            // Uzantısı olmayan adresler çoğu zaman HLS'dir: bir de öyle dene
+            if (!triedAsHls && !ArchiveSource.isArchive(ch.url) && !ch.url.contains(".m3u8", ignoreCase = true)) {
+                triedAsHls = true
+                prepare(ch, forceHls = true)
+                return
+            }
+            showInfo("${ch.name}\nYayın açılamadı (${error.errorCodeName})", sticky = true)
+        }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_READY) handler.postDelayed(hideInfo, 2500)
+        }
+    }
+
+    private fun showInfo(text: String, sticky: Boolean = false) {
+        handler.removeCallbacks(hideInfo)
+        info.text = text
+        info.visibility = View.VISIBLE
+        if (!sticky) handler.postDelayed(hideInfo, 4000)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            val controllerOpen = playerView.isControllerFullyVisible
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> if (!dubMode) { play(index + 1); return true }
+                KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> if (!dubMode) { play(index - 1); return true }
+                KeyEvent.KEYCODE_DPAD_UP -> if (!controllerOpen && !dubMode) { play(index + 1); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (!controllerOpen && !dubMode) { play(index - 1); return true }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::gestures.isInitialized && gestures.onTouchEvent(ev)) return true
+        return super.dispatchTouchEvent(ev)
+    }
+
+    companion object {
+        private const val KEY_INDEX = "index"
+        private const val KEY_POS = "pos"
+        private const val EXTRA_DUB = "dub"
+        // Kanal listesi Intent'e sığmayacak kadar büyük olabilir; bellekte tutulur.
+        private var queue: List<Channel> = emptyList()
+        private var startIndex = 0
+
+        fun start(context: Context, list: List<Channel>, index: Int, dub: Boolean = false) {
+            queue = list
+            startIndex = index
+            context.startActivity(Intent(context, PlayerActivity::class.java).putExtra(EXTRA_DUB, dub))
+        }
+    }
+}

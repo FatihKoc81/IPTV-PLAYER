@@ -1,0 +1,275 @@
+package com.iptvplayer.app.ui
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.iptvplayer.app.data.Channel
+import com.iptvplayer.app.data.DubClient
+import com.iptvplayer.app.data.DubConfig
+import com.iptvplayer.app.data.DubVoice
+import com.iptvplayer.app.data.VoiceProfile
+import java.io.File
+import com.iptvplayer.app.update.UpdateInfo
+import com.iptvplayer.app.update.Updater
+import com.iptvplayer.app.data.Playlist
+import com.iptvplayer.app.data.PlaylistStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val store = PlaylistStore(app)
+
+    var playlists by mutableStateOf(store.playlists()); private set
+    var openPlaylist by mutableStateOf<Playlist?>(null); private set
+    var channels by mutableStateOf<List<Channel>>(emptyList()); private set
+    var favorites by mutableStateOf(store.favorites()); private set
+    var loading by mutableStateOf(false); private set
+    var message by mutableStateOf<String?>(null)
+
+    var dubConfig by mutableStateOf(store.dubConfig()); private set
+    var dubVoices by mutableStateOf<List<DubVoice>?>(null); private set
+    var dubTestMessage by mutableStateOf<String?>(null); private set
+
+    // ---- Uygulama güncelleme
+    var update by mutableStateOf<UpdateInfo?>(null); private set
+    var updateProgress by mutableStateOf<Float?>(null); private set
+    var updateMessage by mutableStateOf<String?>(null)
+    var updateChecking by mutableStateOf(false); private set
+    private var downloaded: File? = null
+
+    var updateSource by mutableStateOf(store.updateSource()); private set
+
+    init {
+        Updater.customRepo = updateSource
+        checkUpdate(silent = true)
+    }
+
+    fun saveUpdateSource(v: String) {
+        updateSource = v.trim()
+        store.setUpdateSource(updateSource)
+        Updater.customRepo = updateSource
+        update = null
+        if (updateSource.isNotBlank()) checkUpdate()
+    }
+
+    fun checkUpdate(silent: Boolean = false) {
+        if (updateChecking) return
+        updateChecking = true
+        viewModelScope.launch {
+            try {
+                update = withContext(Dispatchers.IO) { Updater.check() }
+                if (!silent && update == null) updateMessage = "Uygulama güncel (sürüm ${Updater.currentName})."
+            } catch (e: Exception) {
+                if (!silent) updateMessage = e.message
+            } finally {
+                updateChecking = false
+            }
+        }
+    }
+
+    /** İndirir ve sistemin kurulum ekranını açar. */
+    fun downloadAndInstall() {
+        val info = update ?: return
+        val ctx = getApplication<Application>()
+        if (!Updater.canInstall(ctx)) {
+            updateMessage = "Kurulum için izin gerekiyor: açılan ekranda \"IPTV Player\" için \"Bu kaynaktan izin ver\"i aç, sonra geri dönüp tekrar \"İndir ve kur\"a bas."
+            Updater.openInstallPermission(ctx)
+            return
+        }
+        if (updateProgress != null) return
+        viewModelScope.launch {
+            try {
+                val file = downloaded?.takeIf { it.exists() && it.name.contains("${info.versionCode}") }
+                    ?: withContext(Dispatchers.IO) {
+                        Updater.download(ctx, info) { p -> updateProgress = p }
+                    }.also { downloaded = it }
+                updateProgress = 1f
+                withContext(Dispatchers.IO) { Updater.install(ctx, file) }
+            } catch (e: Exception) {
+                updateMessage = "Güncelleme başarısız: ${e.message}"
+            } finally {
+                updateProgress = null
+            }
+        }
+    }
+
+    // ---- Ses stüdyosu
+    var showStudio by mutableStateOf(false)
+    var studioVoices by mutableStateOf<List<DubVoice>?>(null); private set
+    var studioProfile by mutableStateOf<VoiceProfile?>(null); private set
+    var studioBusy by mutableStateOf(false); private set
+    var studioError by mutableStateOf<String?>(null)
+
+    val studioConnected get() = (dubConfig.pairCode.isNotBlank() || dubConfig.url.isNotBlank()) && dubConfig.password.isNotBlank()
+
+    fun studioClient() = DubClient(dubConfig)
+
+    fun openStudio() {
+        showStudio = true
+        loadStudio()
+    }
+
+    fun loadStudio() {
+        if (!studioConnected) {
+            studioError = null
+            return
+        }
+        studio {
+            val c = studioClient()
+            val voices = c.voices()
+            studioVoices = voices
+            val slug = dubConfig.voice.ifBlank { voices.singleOrNull()?.slug ?: "" }
+            studioProfile = if (voices.any { it.slug == slug }) c.profile(slug).also { selectVoiceLocal(slug) } else null
+        }
+    }
+
+    fun createVoice(name: String) = studio {
+        val p = studioClient().createProfile(name)
+        selectVoiceLocal(p.slug)
+        studioProfile = p
+        studioVoices = studioClient().voices()
+    }
+
+    fun chooseVoice(slug: String) = studio {
+        selectVoiceLocal(slug)
+        studioProfile = studioClient().profile(slug)
+    }
+
+    fun uploadSample(file: File, note: String, done: () -> Unit) {
+        val slug = studioProfile?.slug ?: return
+        studio {
+            studioProfile = studioClient().uploadSample(slug, file, note)
+            done()
+        }
+    }
+
+    fun deleteSample(id: String) {
+        val slug = studioProfile?.slug ?: return
+        studio { studioProfile = studioClient().deleteSample(slug, id) }
+    }
+
+    fun makeReference(id: String) {
+        val slug = studioProfile?.slug ?: return
+        studio { studioProfile = studioClient().setReference(slug, id) }
+    }
+
+    private fun selectVoiceLocal(slug: String) {
+        if (dubConfig.voice != slug) saveDubConfig(dubConfig.copy(voice = slug))
+    }
+
+    private fun studio(block: suspend () -> Unit) {
+        if (studioBusy) return
+        studioBusy = true
+        studioError = null
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { block() }
+            } catch (e: Exception) {
+                studioError = e.message ?: e.javaClass.simpleName
+            } finally {
+                studioBusy = false
+            }
+        }
+    }
+
+    var selectedGroup by mutableStateOf(ALL)
+    var query by mutableStateOf("")
+
+    fun addPlaylist(name: String, source: String) = work {
+        val p = store.add(name, source)
+        playlists = store.playlists()
+        message = "\"${p.name}\" eklendi: ${p.channelCount} kanal"
+    }
+
+    fun open(p: Playlist) = work {
+        channels = store.channels(p)
+        selectedGroup = ALL
+        query = ""
+        openPlaylist = p
+    }
+
+    fun close() {
+        openPlaylist = null
+        channels = emptyList()
+    }
+
+    fun refresh(p: Playlist) = work {
+        val (updated, list) = store.refresh(p)
+        playlists = store.playlists()
+        if (openPlaylist?.id == p.id) {
+            openPlaylist = updated
+            channels = list
+        } else {
+            message = "\"${updated.name}\" güncellendi: ${updated.channelCount} kanal"
+        }
+    }
+
+    fun delete(p: Playlist) {
+        store.delete(p)
+        playlists = store.playlists()
+    }
+
+    fun toggleFavorite(c: Channel) {
+        favorites = if (c.url in favorites) favorites - c.url else favorites + c.url
+        store.setFavorites(favorites)
+    }
+
+    fun saveDubConfig(c: DubConfig) {
+        dubConfig = c
+        store.setDubConfig(c)
+    }
+
+    /** Sunucuya bağlanır, kayıtlı sesleri getirir. */
+    fun testDub(c: DubConfig) {
+        dubTestMessage = "Bağlanılıyor…"
+        dubVoices = null
+        viewModelScope.launch {
+            try {
+                val client = DubClient(c)
+                val (url, voices) = withContext(Dispatchers.IO) { client.baseUrl() to client.voices() }
+                dubVoices = voices
+                dubTestMessage = if (voices.isEmpty()) "Bağlandı ($url) ama hiç ses profili yok. Colab'daki kayıt ekranından sesini kaydet."
+                else "Bağlandı ✓  Ses seç:"
+            } catch (e: Exception) {
+                dubTestMessage = "Hata: ${e.message}"
+            }
+        }
+    }
+
+    fun groups(): List<String> = listOf(ALL, FAVORITES) + channels.map { it.group }.distinct()
+
+    fun visibleChannels(): List<Channel> {
+        val q = query.trim()
+        return channels.filter { c ->
+            when (selectedGroup) {
+                ALL -> true
+                FAVORITES -> c.url in favorites
+                else -> c.group == selectedGroup
+            } && (q.isEmpty() || c.name.contains(q, ignoreCase = true))
+        }
+    }
+
+    private fun work(block: suspend () -> Unit) {
+        if (loading) return
+        loading = true
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: Exception) {
+                message = "Hata: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    companion object {
+        const val ALL = "Tümü"
+        const val FAVORITES = "★ Favoriler"
+    }
+}
