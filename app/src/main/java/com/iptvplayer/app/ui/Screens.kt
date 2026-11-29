@@ -168,17 +168,20 @@ private fun PlaylistsScreen(vm: MainViewModel) {
                 UpdateCard(u.versionName, u.notes, vm.updateProgress) { vm.downloadAndInstall() }
                 Spacer(Modifier.height(12.dp))
             }
+            LiveTvCard(vm.countries.firstOrNull { it.code == "TR" }) { vm.openLive() }
+            Spacer(Modifier.height(12.dp))
             DubCard(vm.dubConfig) { if (vm.studioConnected) vm.openStudio() else showSettings = true }
             Spacer(Modifier.height(18.dp))
 
             if (vm.playlists.isEmpty()) {
                 EmptyState(
                     onAdd = { showAdd = true },
-                    onSample = { vm.addPlaylist("Türkiye (iptv-org)", SAMPLE_PLAYLIST) },
+                    onSample = { vm.openLive() },
                     onFilms = { vm.addPlaylist("Film Arşivi", ArchiveSource.SOURCE) },
                 )
             } else {
-                Text("Listeler", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Listelerim", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Seçenekler için listeye basılı tut", style = MaterialTheme.typography.bodySmall, color = Muted)
                 Spacer(Modifier.height(10.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp)) {
                     items(vm.playlists, key = { it.id }) { p ->
@@ -243,6 +246,29 @@ private fun UpdateCard(version: String, notes: String, progress: Float?, onInsta
 }
 
 @Composable
+private fun LiveTvCard(@Suppress("UNUSED_PARAMETER") tr: com.iptvplayer.app.data.Country?, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .tvCard(onClick = onClick)
+            .background(Brush.horizontalGradient(listOf(Accent1.copy(alpha = 0.35f), Color(0xFF0EA5E9).copy(alpha = 0.12f))))
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+            Text("📺", fontSize = 24.sp)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Canlı TV", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text("Tüm ülkeler · haber, spor, belgesel, çocuk…", style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text("İzle ›", color = Accent1, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
 private fun DubCard(cfg: DubConfig, onClick: () -> Unit) {
     Row(
         Modifier
@@ -292,7 +318,7 @@ private fun EmptyState(onAdd: () -> Unit, onSample: () -> Unit, onFilms: () -> U
         Spacer(Modifier.height(24.dp))
         Button(onClick = onFilms, modifier = Modifier.fillMaxWidth(0.8f)) { Text("🎬  Film arşivi (binlerce film)") }
         Spacer(Modifier.height(10.dp))
-        Button(onClick = onSample, modifier = Modifier.fillMaxWidth(0.8f)) { Text("📺  Türkiye TV kanalları") }
+        Button(onClick = onSample, modifier = Modifier.fillMaxWidth(0.8f)) { Text("📺  Canlı TV (tüm ülkeler)") }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth(0.8f)) {
             Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Kendi listemi ekle")
@@ -303,29 +329,41 @@ private fun EmptyState(onAdd: () -> Unit, onSample: () -> Unit, onFilms: () -> U
 @Composable
 private fun PlaylistRow(p: Playlist, onOpen: () -> Unit, onRefresh: () -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp)),
+        Modifier.fillMaxWidth().tvCard(onLongClick = { menu = true }, onClick = onOpen)
+            .background(MaterialTheme.colorScheme.surface).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.weight(1f).tvCard(outline = false, onClick = onOpen).padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(AccentGradient),
-                contentAlignment = Alignment.Center,
-            ) { Text(p.name.take(1).uppercase(), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color.White) }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(p.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val date = DateFormat.getDateFormat(context).format(p.updatedAt)
-                Text("${p.channelCount} kanal · $date", style = MaterialTheme.typography.bodySmall, color = Muted)
-            }
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(AccentGradient),
+            contentAlignment = Alignment.Center,
+        ) { Text(p.name.take(1).uppercase(), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color.White) }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(p.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val date = DateFormat.getDateFormat(context).format(p.updatedAt)
+            Text("${p.channelCount} kanal · $date", style = MaterialTheme.typography.bodySmall, color = Muted)
         }
-        IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, "Güncelle", tint = Muted) }
-        IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Sil", tint = Muted) }
-        Spacer(Modifier.width(4.dp))
+        Text("›", color = Muted, fontSize = 22.sp)
+    }
+    if (menu) {
+        AlertDialog(
+            onDismissRequest = { menu = false },
+            title = { Text(p.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { menu = false; onOpen() }, modifier = Modifier.fillMaxWidth()) { Text("Aç") }
+                    OutlinedButton(onClick = { menu = false; onRefresh() }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Listeyi yenile")
+                    }
+                    OutlinedButton(onClick = { menu = false; onDelete() }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Delete, null); Spacer(Modifier.width(8.dp)); Text("Sil")
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { menu = false }) { Text("Kapat") } },
+        )
     }
 }
 
@@ -434,6 +472,11 @@ private fun ChannelsScreen(vm: MainViewModel, playlist: Playlist) {
     val visible = remember(vm.channels, vm.selectedGroup, vm.query, vm.favorites) { vm.visibleChannels() }
     var searching by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<Int?>(null) }
+    var pickCountry by remember { mutableStateOf(false) }
+    if (pickCountry) CountryPicker(vm.countries, onDismiss = { pickCountry = false }) { code ->
+        pickCountry = false
+        vm.openLive(code)
+    }
 
     val play: (Int) -> Unit = { index ->
         PlayerActivity.start(context, visible, index)
@@ -474,8 +517,21 @@ private fun ChannelsScreen(vm: MainViewModel, playlist: Playlist) {
                     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
                     IconButton(onClick = { vm.query = ""; searching = false }) { Icon(Icons.Default.Close, "Kapat") }
                 } else {
+                    val country = vm.liveCountry
+                    if (country != null) {
+                        Row(
+                            Modifier.padding(start = 4.dp).tvCard(outline = false) { pickCountry = true }
+                                .background(SurfaceColor).padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(country.flag.ifBlank { "🌐" }, fontSize = 22.sp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(country.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text("  ▾", color = Muted)
+                        }
+                    }
                     Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                        Text(playlist.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (country == null) Text(playlist.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${visible.size} kanal · ${vm.selectedGroup}", style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1)
                     }
                     IconButton(onClick = { searching = true }) { Icon(Icons.Default.Search, "Ara") }
@@ -679,5 +735,38 @@ internal fun DubSettingsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = { vm.saveDubConfig(config); onDismiss() }) { Text("Kaydet") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
+    )
+}
+
+@Composable
+private fun CountryPicker(countries: List<com.iptvplayer.app.data.Country>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val shown = remember(q, countries) {
+        countries.filter { q.isBlank() || it.name.contains(q.trim(), true) || it.code.equals(q.trim(), true) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ülke seç") },
+        text = {
+            Column {
+                OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text("Ara") }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.height(420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(shown, key = { it.code }) { c ->
+                        Row(
+                            Modifier.fillMaxWidth().tvCard(outline = false) { onPick(c.code) }
+                                .background(SurfaceColor).padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(c.flag.ifBlank { "🌐" }, fontSize = 22.sp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(c.name, Modifier.weight(1f))
+                            Text(c.code, color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Kapat") } },
     )
 }

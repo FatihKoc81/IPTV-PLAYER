@@ -52,4 +52,29 @@ class M3uParserTest {
         val ch = M3uParser.parse("#EXTINF:-1 tvg-name=\"İsim\",\nhttp://x/1").single()
         assertEquals("İsim", ch.name)
     }
+
+    @Test
+    fun liveTvMergesQualitiesAndTranslatesCategories() {
+        val m3u = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="TRT1.tr@SD" tvg-logo="http://l/trt1.png" group-title="General",TRT 1 (720p)
+            http://a/trt1_720.m3u8
+            #EXTINF:-1 tvg-id="TRT1.tr@HD" tvg-logo="" group-title="General",TRT 1 (1080p)
+            http://a/trt1_1080.m3u8
+            #EXTINF:-1 tvg-id="HaberX.tr@SD" group-title="News;General",Haber X [Not 24/7]
+            http://a/haber.m3u8
+            #EXTINF:-1 tvg-id="" group-title="Undefined",Yerel Kanal (480p) [Geo-blocked]
+            http://a/yerel.m3u8
+        """.trimIndent()
+        val ch = LiveTv.channels(m3u)
+        assertEquals(3, ch.size)
+        val trt = ch.first { it.name == "TRT 1" }
+        assertEquals("Genel", trt.group)
+        assertEquals("http://a/trt1_720.m3u8", trt.url)
+        assertEquals(listOf("http://a/trt1_1080.m3u8"), trt.alternatives)
+        assertEquals("http://l/trt1.png", trt.logo)
+        assertEquals("Haber", ch.first { it.name == "Haber X" }.group)
+        assertEquals("Diğer", ch.last().group)
+        assertEquals("Yerel Kanal", ch.last().name)
+    }
 }

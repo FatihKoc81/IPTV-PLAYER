@@ -8,7 +8,11 @@ data class Channel(
     val tvgId: String? = null,
     val userAgent: String? = null,
     val referrer: String? = null,
-)
+    /** Aynı kanalın yedek yayın adresleri (ilki açılmazsa sırayla denenir). */
+    val alternatives: List<String> = emptyList(),
+) {
+    val allUrls: List<String> get() = listOf(url) + alternatives
+}
 
 data class Playlist(
     val id: String,

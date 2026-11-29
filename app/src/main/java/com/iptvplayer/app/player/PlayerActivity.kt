@@ -55,6 +55,8 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var channels: List<Channel>
     private var index = 0
     private var triedAsHls = false
+    private var altIndex = 0
+    private val store by lazy { PlaylistStore(this) }
     private val handler = Handler(Looper.getMainLooper())
     private val hideInfo = Runnable { info.visibility = View.GONE }
     private lateinit var gestures: GestureDetector
@@ -281,7 +283,9 @@ class PlayerActivity : ComponentActivity() {
         val n = channels.size
         index = ((i % n) + n) % n
         triedAsHls = false
+        altIndex = 0
         resumeMs = 0
+        store.addRecent(channels[index].url)
         prepare(channels[index], forceHls = false)
         showInfo("${index + 1}. ${channels[index].name}\n${channels[index].group}")
     }
@@ -314,7 +318,8 @@ class PlayerActivity : ComponentActivity() {
             }
             return
         }
-        val playUrl = resolved[ch.url] ?: ch.url
+        val currentUrl = ch.allUrls.getOrElse(altIndex) { ch.url }
+        val playUrl = resolved[currentUrl] ?: currentUrl
         val p = player ?: return
         val headers = buildMap { ch.referrer?.let { put("Referer", it) } }
         val http = DefaultHttpDataSource.Factory()
@@ -341,17 +346,31 @@ class PlayerActivity : ComponentActivity() {
                 return
             }
             val ch = channels[index]
+            val cur = ch.allUrls.getOrElse(altIndex) { ch.url }
             // Uzantısı olmayan adresler çoğu zaman HLS'dir: bir de öyle dene
-            if (!triedAsHls && !ArchiveSource.isArchive(ch.url) && !ch.url.contains(".m3u8", ignoreCase = true)) {
+            if (!triedAsHls && !ArchiveSource.isArchive(cur) && !cur.contains(".m3u8", ignoreCase = true)) {
                 triedAsHls = true
                 prepare(ch, forceHls = true)
                 return
             }
-            showInfo("${ch.name}\nYayın açılamadı (${error.errorCodeName})", sticky = true)
+            // Bu adres bozuk: işaretle, sıradaki yedek yayına geç
+            if (!dubMode) store.markBroken(cur, true)
+            if (altIndex + 1 < ch.allUrls.size) {
+                altIndex++
+                triedAsHls = false
+                showInfo("${ch.name}\nYedek yayın deneniyor (${altIndex + 1}/${ch.allUrls.size})…")
+                prepare(ch, forceHls = false)
+                return
+            }
+            showInfo("${ch.name}\nYayın açılamadı (${error.errorCodeName})" + if (!dubMode) "\nYUKARI/AŞAĞI ile başka kanala geç" else "", sticky = true)
         }
 
         override fun onPlaybackStateChanged(state: Int) {
-            if (state == Player.STATE_READY) handler.postDelayed(hideInfo, 2500)
+            if (state == Player.STATE_READY) {
+                handler.postDelayed(hideInfo, 2500)
+                // Açıldı: daha önce bozuk işaretlendiyse temizle
+                channels.getOrNull(index)?.allUrls?.getOrNull(altIndex)?.let { store.markBroken(it, false) }
+            }
         }
     }
 

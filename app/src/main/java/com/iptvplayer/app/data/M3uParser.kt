@@ -81,6 +81,26 @@ object M3uParser {
         return result
     }
 
+    private val qualityRegex = Regex("""\s*(\((\d{3,4}[pi]|SD|HD|FHD|UHD|4K)\)|\[(Geo-blocked|Not 24/7)\])""", RegexOption.IGNORE_CASE)
+
+    /** "TRT 1 (1080p) [Not 24/7]" -> "TRT 1" */
+    fun cleanName(name: String): String = name.replace(qualityRegex, "").trim().ifEmpty { name }
+
+    /**
+     * Aynı kanalın farklı kalite/kaynak yayınlarını tek kanalda birleştirir; diğerleri yedek olur.
+     * Anahtar: tvg-id (@HD gibi ek atılır) yoksa temizlenmiş ad.
+     */
+    fun mergeDuplicates(list: List<Channel>): List<Channel> {
+        val order = LinkedHashMap<String, Channel>()
+        for (c in list) {
+            val key = (c.tvgId?.substringBefore('@')?.lowercase()?.ifBlank { null } ?: cleanName(c.name).lowercase()) + "|" + c.group
+            val prev = order[key]
+            order[key] = if (prev == null) c.copy(name = cleanName(c.name))
+            else prev.copy(alternatives = prev.alternatives + c.url, logo = prev.logo ?: c.logo)
+        }
+        return order.values.toList()
+    }
+
     private class ExtInf(val attrs: Map<String, String>, val title: String)
 
     private fun parseExtInf(line: String): ExtInf {

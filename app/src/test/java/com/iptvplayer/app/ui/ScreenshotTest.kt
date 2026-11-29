@@ -131,7 +131,7 @@ class PhoneListsShot : ScreenshotBase() {
         launch()
         save(rule.onRoot(), "2-telefon-listeler")
         rule.onNodeWithText("Ulusal Kanallar", useUnmergedTree = true).performClick()
-        rule.waitUntil(5000) { runCatching { rule.onAllNodesWithText("Haber", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty().also { check(it) } }.isSuccess }
+        rule.waitUntil(5000) { runCatching { rule.onAllNodesWithText("TRT 1", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty().also { check(it) } }.isSuccess }
         save(rule.onRoot(), "3-telefon-kanallar")
         rule.onNodeWithText("Belgesel TV", useUnmergedTree = true).performTouchInput { longClick() }
         save(null, "4-telefon-kanal-menusu", dialog = true)
@@ -149,7 +149,7 @@ class TvListsShot : ScreenshotBase() {
         launch()
         save(rule.onRoot(), "5-tv-listeler")
         rule.onNodeWithText("Ulusal Kanallar", useUnmergedTree = true).performClick()
-        rule.waitUntil(5000) { runCatching { rule.onAllNodesWithText("Haber", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty().also { check(it) } }.isSuccess }
+        rule.waitUntil(5000) { runCatching { rule.onAllNodesWithText("TRT 1", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty().also { check(it) } }.isSuccess }
         save(rule.onRoot(), "6-tv-kanallar")
     }
 }
@@ -171,5 +171,33 @@ class StudioShot : ScreenshotBase() {
         rule.onNodeWithText("Kendi sesinle dublaj", substring = true, useUnmergedTree = true).performClick()
         rule.waitUntil(15000) { rule.onAllNodesWithText("Kayıtların", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         save(rule.onRoot(), "8-ses-studyosu")
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w400dp-h860dp-xxhdpi")
+class LiveShot : ScreenshotBase() {
+    @Test
+    fun live() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        File(ctx.filesDir, "playlists").mkdirs()
+        val m3u = buildString {
+            append("#EXTM3U\n")
+            listOf("TRT 1" to "General", "TRT Haber" to "News", "A Spor" to "Sports", "TRT Belgesel" to "Documentary",
+                "TRT Çocuk" to "Kids", "Kral Pop" to "Music", "Show TV" to "Entertainment", "Halk TV" to "News",
+                "TRT 1" to "General", "Yerel TV" to "Undefined").forEachIndexed { i, (n, g) ->
+                append("#EXTINF:-1 tvg-id=\"${n.replace(" ", "")}.tr@SD\" group-title=\"$g\",$n (720p)\nhttp://example.invalid/$i.m3u8\n")
+            }
+        }
+        File(ctx.filesDir, "playlists/live_tr.m3u").writeText(m3u)
+        ctx.getSharedPreferences("iptv", Context.MODE_PRIVATE).edit()
+            .putString("recent", "http://example.invalid/1.m3u8")
+            .putString("broken", "http://example.invalid/9.m3u8 " + System.currentTimeMillis()).commit()
+        launch()
+        save(rule.onRoot(), "9-ana-ekran")
+        rule.onNodeWithText("Canlı TV", useUnmergedTree = true).performClick()
+        rule.waitUntil(8000) { rule.onAllNodesWithText("Türkiye", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        save(rule.onRoot(), "10-canli-tv")
     }
 }

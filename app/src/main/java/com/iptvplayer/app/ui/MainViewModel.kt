@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.iptvplayer.app.data.Channel
+import com.iptvplayer.app.data.Country
+import com.iptvplayer.app.data.LiveTv
 import com.iptvplayer.app.data.DubClient
 import com.iptvplayer.app.data.DubConfig
 import com.iptvplayer.app.data.DubVoice
@@ -48,6 +50,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Uygulama öne geldiğinde: izin ekranından dönüldüyse kuruluma devam et. */
     fun onResume() {
+        refreshWatchState()
         if (installAfterPermission && Updater.canInstall(getApplication())) {
             installAfterPermission = false
             downloadAndInstall()
@@ -188,6 +191,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Canlı TV, son izlenenler, bozuk yayınlar
+    var countries by mutableStateOf(LiveTv.POPULAR); private set
+    var recent by mutableStateOf(store.recent()); private set
+    var broken by mutableStateOf(store.broken()); private set
+
+    val isLive get() = openPlaylist?.source?.startsWith(LiveTv.PREFIX) == true
+    val liveCountry: Country? get() = openPlaylist?.source?.takeIf { it.startsWith(LiveTv.PREFIX) }?.let { src ->
+        val code = LiveTv.codeOf(src)
+        countries.firstOrNull { it.code.equals(code, true) } ?: Country(code, code, "")
+    }
+
+    fun openLive(code: String = store.liveCountry(), force: Boolean = false) = work {
+        if (countries.size <= LiveTv.POPULAR.size) countries = store.countries()
+        val country = countries.firstOrNull { it.code.equals(code, true) } ?: Country(code, code, "")
+        val list = store.liveChannels(country.code, force)
+        store.setLiveCountry(country.code)
+        channels = list
+        selectedGroup = ALL
+        query = ""
+        openPlaylist = Playlist("live", "Canlı TV", LiveTv.source(country.code), System.currentTimeMillis(), list.size)
+    }
+
+    /** Oynatıcıdan dönünce son izlenenleri ve bozuk listesini tazele. */
+    fun refreshWatchState() {
+        recent = store.recent()
+        broken = store.broken()
+    }
+
+    fun isBroken(c: Channel) = c.allUrls.all { it in broken }
+
     var selectedGroup by mutableStateOf(ALL)
     var query by mutableStateOf("")
 
@@ -209,7 +242,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         channels = emptyList()
     }
 
-    fun refresh(p: Playlist) = work {
+    fun refresh(p: Playlist) {
+        if (p.source.startsWith(LiveTv.PREFIX)) { openLive(LiveTv.codeOf(p.source), force = true); return }
+        refreshList(p)
+    }
+
+    private fun refreshList(p: Playlist) = work {
         val (updated, list) = store.refresh(p)
         playlists = store.playlists()
         if (openPlaylist?.id == p.id) {
@@ -252,17 +290,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun groups(): List<String> = listOf(ALL, FAVORITES) + channels.map { it.group }.distinct()
+    fun groups(): List<String> {
+        val base = listOf(ALL, FAVORITES, RECENT) + channels.map { it.group }.distinct()
+        val nBroken = channels.count { isBroken(it) }
+        return if (nBroken > 0) base + BROKEN else base
+    }
 
     fun visibleChannels(): List<Channel> {
         val q = query.trim()
-        return channels.filter { c ->
+        val list = channels.filter { c ->
             when (selectedGroup) {
-                ALL -> true
+                ALL -> !isBroken(c)
                 FAVORITES -> c.url in favorites
-                else -> c.group == selectedGroup
+                RECENT -> c.allUrls.any { it in recent }
+                BROKEN -> isBroken(c)
+                else -> c.group == selectedGroup && !isBroken(c)
             } && (q.isEmpty() || c.name.contains(q, ignoreCase = true))
         }
+        if (selectedGroup == RECENT) {
+            val rank = recent.withIndex().associate { it.value to it.index }
+            return list.sortedBy { c -> c.allUrls.mapNotNull { rank[it] }.minOrNull() ?: Int.MAX_VALUE }
+        }
+        return list
     }
 
     private fun work(block: suspend () -> Unit) {
@@ -282,5 +331,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         const val ALL = "Tümü"
         const val FAVORITES = "★ Favoriler"
+        const val RECENT = "🕘 Son izlenenler"
+        const val BROKEN = "⚠ Bozuk yayınlar"
     }
 }

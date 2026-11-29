@@ -93,6 +93,57 @@ class PlaylistStore(private val context: Context) {
         prefs.edit().putStringSet(KEY_FAVORITES, urls).apply()
     }
 
+    // ---- Canlı TV (iptv-org) — 12 saat önbellek
+    suspend fun liveChannels(code: String, force: Boolean = false): List<Channel> = withContext(Dispatchers.IO) {
+        val f = File(dir, "live_${code.lowercase()}.m3u")
+        val fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < 12 * 3600_000L
+        val text = if (fresh && !force) f.readText() else try {
+            LiveTv.get(LiveTv.playlistUrl(code)).also { f.writeText(it) }
+        } catch (e: IOException) {
+            if (f.exists()) f.readText() else throw e
+        }
+        LiveTv.channels(text)
+    }
+
+    suspend fun countries(): List<Country> = withContext(Dispatchers.IO) {
+        val f = File(dir, "countries.json")
+        runCatching {
+            if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 7 * 86400_000L) {
+                f.writeText(LiveTv.get("https://iptv-org.github.io/api/countries.json"))
+            }
+            val arr = JSONArray(f.readText())
+            val popular = LiveTv.POPULAR.map { it.code }.toSet()
+            LiveTv.POPULAR + (0 until arr.length()).map { arr.getJSONObject(it) }
+                .map { Country(it.optString("code"), it.optString("name"), it.optString("flag")) }
+                .filter { it.code.isNotBlank() && it.code !in popular }
+                .sortedBy { it.name }
+        }.getOrDefault(LiveTv.POPULAR)
+    }
+
+    fun liveCountry(): String = prefs.getString("live_country", "TR")!!
+    fun setLiveCountry(code: String) = prefs.edit().putString("live_country", code).apply()
+
+    // ---- Son izlenenler (en yeni başta, en fazla 40)
+    fun recent(): List<String> = prefs.getString("recent", "")!!.split('\n').filter { it.isNotBlank() }
+    fun addRecent(url: String) {
+        val list = (listOf(url) + recent().filter { it != url }).take(40)
+        prefs.edit().putString("recent", list.joinToString("\n")).apply()
+    }
+
+    // ---- Bozuk yayınlar: adres -> son hata zamanı (12 saat sonra tekrar denenir)
+    fun broken(): Map<String, Long> {
+        val now = System.currentTimeMillis()
+        return prefs.getString("broken", "")!!.split('\n').mapNotNull {
+            val i = it.lastIndexOf(' ')
+            if (i <= 0) null else it.substring(0, i) to (it.substring(i + 1).toLongOrNull() ?: 0L)
+        }.filter { now - it.second < 12 * 3600_000L }.toMap()
+    }
+    fun markBroken(url: String, isBroken: Boolean) {
+        val m = broken().toMutableMap()
+        if (isBroken) m[url] = System.currentTimeMillis() else m.remove(url)
+        prefs.edit().putString("broken", m.entries.joinToString("\n") { "${it.key} ${it.value}" }).apply()
+    }
+
     fun updateSource(): String = prefs.getString("update_source", "")!!
     fun setUpdateSource(v: String) = prefs.edit().putString("update_source", v.trim()).apply()
 
