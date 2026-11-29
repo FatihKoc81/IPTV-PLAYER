@@ -36,6 +36,13 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Login
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -146,7 +153,7 @@ private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onH
             .padding(horizontal = if (wide) 36.dp else 10.dp, vertical = if (wide) 14.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.tvCard(outline = false, shape = CircleShape) { vm.selectTab(Tab.HOME) }.padding(3.dp)) { Logo(if (wide) 38 else 32) }
+        LogoMenu(vm, wide, onSettings, onHelp)
         if (wide) Spacer(Modifier.weight(1f)) else Spacer(Modifier.width(6.dp))
         LazyRow(
             modifier = if (wide) Modifier else Modifier.weight(1f),
@@ -162,8 +169,8 @@ private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onH
                     Icon(Icons.Rounded.Mic, "Sesli ara", tint = Color.White)
                 }
             }
-            items(Tab.entries) { t ->
-                val sel = vm.tab == t
+            items(NAV_TABS) { t ->
+                val sel = vm.tab == t || (t == Tab.HOME && vm.tab == Tab.FILMS)
                 Text(
                     t.label,
                     color = if (sel) Color.Black else Color.White.copy(alpha = 0.85f),
@@ -175,9 +182,63 @@ private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onH
                 )
             }
         }
-        if (wide) Spacer(Modifier.weight(1f))
-        if (wide) IconButton(onClick = onHelp) { Icon(Icons.Rounded.Info, "Yardım", tint = Muted) }
-        IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Ayarlar", tint = Muted) }
+        if (wide) { Spacer(Modifier.weight(1f)); Spacer(Modifier.width(50.dp)) }
+    }
+}
+
+/** Üstteki sekmeler (filmler = ana sayfa). */
+private val NAV_TABS = listOf(Tab.HOME, Tab.SERIES, Tab.LIVE, Tab.LISTS)
+
+/** Logo: basınca altında menü açılır (güncelleme, liste/hesap ekleme, girişler). */
+@Composable
+private fun LogoMenu(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onHelp: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var add by remember { mutableStateOf<Boolean?>(null) } // true = Xtream, false = M3U
+    Box {
+        Row(
+            Modifier.tvCard(outline = false, shape = RoundedCornerShape(14.dp)) { open = true }.padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Logo(if (wide) 38 else 32)
+            Icon(Icons.Rounded.ArrowDropDown, "Menü", tint = Color.White)
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = open, onDismissRequest = { open = false },
+            modifier = Modifier.background(Color(0xFF1C1C1E)).widthIn(min = 280.dp),
+        ) {
+            @Composable
+            fun entry(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, sub: String? = null, action: () -> Unit) {
+                androidx.compose.material3.DropdownMenuItem(
+                    leadingIcon = { Icon(icon, null, tint = Color.White) },
+                    text = {
+                        Column {
+                            Text(text, color = Color.White, fontWeight = FontWeight.SemiBold)
+                            sub?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    },
+                    onClick = { open = false; action() },
+                )
+            }
+            entry(Icons.Rounded.Home, "Ana Sayfa") { vm.selectTab(Tab.HOME) }
+            androidx.compose.material3.HorizontalDivider(color = GlassBorder)
+            entry(Icons.Rounded.SystemUpdate, "Güncellemeleri denetle", "Sürüm v${com.iptvplayer.app.update.Updater.currentName}") { vm.checkUpdate() }
+            androidx.compose.material3.HorizontalDivider(color = GlassBorder)
+            entry(Icons.Rounded.Login, "IPTV hesabı ekle (Xtream Codes)", "Sunucu, kullanıcı adı ve şifre ile giriş") { add = true }
+            entry(Icons.Rounded.PlaylistAdd, "M3U listesi ekle", "Adres ya da cihazdaki dosya") { add = false }
+            entry(Icons.Rounded.ViewList, "Listelerim ve hesaplarım") { vm.selectTab(Tab.LISTS) }
+            androidx.compose.material3.HorizontalDivider(color = GlassBorder)
+            entry(Icons.Rounded.Mic, "Dublaj sunucusu girişi", if (vm.dubConfig.isComplete) "Bağlı · ${vm.dubConfig.voice}" else "F-STUDIO eşleşme kodu ve şifre", onSettings)
+            entry(Icons.Rounded.RecordVoiceOver, "Ses Stüdyosu", "Kendi sesini kaydet") { vm.openStudio() }
+            androidx.compose.material3.HorizontalDivider(color = GlassBorder)
+            entry(Icons.Rounded.Info, "Yardım", null, onHelp)
+        }
+    }
+    add?.let { x ->
+        AddPlaylistDialog(onDismiss = { add = null }, startXtream = x) { name, source ->
+            add = null
+            vm.selectTab(Tab.LISTS)
+            vm.addPlaylist(name, source)
+        }
     }
 }
 
@@ -191,7 +252,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
         when (kind) {
             Tab.SERIES -> vm.allSeries.take(6)
             Tab.FILMS -> vm.allFilms.drop(3).take(6)
-            else -> (vm.allFilms.take(4) + vm.allSeries.take(2)).shuffled()
+            else -> vm.allFilms.take(8).shuffled()
         }.let { l -> l.filter { it.logo != null }.ifEmpty { l } }
     }
     var heroIndex by remember(heroes) { mutableIntStateOf(0) }
@@ -231,8 +292,9 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
                 items(vm.homeGenres.map { it.first }) { g -> GenreTile(g, wide) { vm.openGenre(g) } }
             }
         }
-        if (kind == Tab.HOME && vm.recentChannels.isNotEmpty()) item {
-            ExpandRow("İzlemeye devam et", vm.recentChannels, wide, pad) { c ->
+        val recentFilms = vm.recentChannels.filter { it.url.startsWith(ArchiveSource.SCHEME) || it.kind == "movie" }
+        if (kind == Tab.HOME && recentFilms.isNotEmpty()) item {
+            ExpandRow("İzlemeye devam et", recentFilms, wide, pad) { c ->
                 if (c.url.startsWith(ArchiveSource.SCHEME) || c.url.startsWith("https://archive.org")) open(c)
                 else PlayerActivity.start(context, listOf(c), 0)
             }
@@ -240,32 +302,23 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
         if (kind != Tab.SERIES && vm.allFilms.size >= 10) item {
             ExpandRow("Bugünün en çok izlenen 10 filmi", vm.allFilms.take(10), wide, pad, numbered = true, onOpen = open)
         }
-        if (kind != Tab.FILMS && vm.allSeries.size >= 10) item {
+        if (kind == Tab.SERIES && vm.allSeries.size >= 10) item {
             ExpandRow("En çok izlenen 10 dizi", vm.allSeries.take(10), wide, pad, numbered = true, onOpen = open)
         }
-        if (kind == Tab.HOME) {
-            if (vm.homeLive.isNotEmpty()) item {
-                LiveRow("Canlı TV", vm.homeLive, wide, pad) { i -> playLive(vm.homeLive, i) }
-            }
-            if (vm.homeMovieChannels.isNotEmpty()) item {
-                LiveRow("7/24 ücretsiz film kanalları", vm.homeMovieChannels, wide, pad) { i -> playLive(vm.homeMovieChannels, i) }
-            }
-        }
-        if (kind != Tab.FILMS) {
+        if (kind == Tab.SERIES) {
             vm.allSeries.groupBy { it.group }.entries.sortedBy { it.key }.forEach { (decade, list) ->
                 item(key = "s_$decade") { ExpandRow("$decade dizileri", list.take(25), wide, pad, onOpen = open) }
             }
         }
         if (kind != Tab.SERIES) {
-            val genres = if (kind == Tab.HOME) vm.homeGenres.take(4) else vm.homeGenres
-            genres.forEach { (genre, list) ->
+            // Ana sayfa: tüm film kategorileri sırayla, en aşağıya kadar
+            vm.homeGenres.forEach { (genre, list) ->
                 item(key = "g_$genre") { ExpandRow(genre, list, wide, pad, onOpen = open) }
             }
         }
-        if (kind == Tab.HOME && vm.myList.isNotEmpty()) item {
-            ExpandRow("Listem", vm.myList, wide, pad, onOpen = open)
+        if (kind == Tab.HOME && vm.homeMovieChannels.isNotEmpty()) item {
+            LiveRow("7/24 film kanalları", vm.homeMovieChannels, wide, pad) { i -> playLive(vm.homeMovieChannels, i) }
         }
-        if (kind == Tab.HOME) item { Box(Modifier.padding(horizontal = pad)) { DubCard(vm.dubConfig) { vm.openStudio() } } }
     }
     LaunchedEffect(heroes.isNotEmpty()) { runCatching { firstFocus.requestFocus() } }
 }

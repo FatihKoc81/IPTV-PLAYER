@@ -251,12 +251,12 @@ internal fun PlaylistRow(p: Playlist, onOpen: () -> Unit, onRefresh: () -> Unit,
 }
 
 @Composable
-internal fun AddPlaylistDialog(onDismiss: () -> Unit, onAdd: (String, String) -> Unit) {
+internal fun AddPlaylistDialog(onDismiss: () -> Unit, startXtream: Boolean = true, onAdd: (String, String) -> Unit) {
     val context = LocalContext.current
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    var xtream by remember { mutableStateOf(true) }
+    var xtream by remember { mutableStateOf(startXtream) }
     var server by remember { mutableStateOf("") }
     var xuser by remember { mutableStateOf("") }
     var xpass by remember { mutableStateOf("") }

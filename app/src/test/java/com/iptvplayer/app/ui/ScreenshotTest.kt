@@ -14,6 +14,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -273,6 +274,10 @@ class TvHomeShot : ScreenshotBase() {
         save(rule.onRoot(), "13-tv-ana-sayfa")
         goTab(Tab.SERIES)
         save(rule.onRoot(), "14-tv-diziler")
+        goTab(Tab.HOME)
+        rule.onNodeWithContentDescription("Menü", useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        save(rule.onRoot(), "17-logo-menusu", dialog = true)
     }
 }
 
