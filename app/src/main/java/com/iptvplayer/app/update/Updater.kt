@@ -144,8 +144,32 @@ object Updater {
         }
     }
 
-    /** Sistemin kurulum onay ekranını açar (PackageInstaller). */
+    /** Kurulum sonucu/hata mesajı (arayüz gösterir). */
+    @Volatile var lastError: String? = null
+    var onError: ((String) -> Unit)? = null
+
+    /** Klasik yöntem: APK'yı sistemin paket yükleyicisiyle açar (yedek yol). */
+    fun installWithIntent(context: Context, apk: File) {
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", apk)
+        @Suppress("DEPRECATION")
+        val i = Intent(Intent.ACTION_INSTALL_PACKAGE).setData(uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(i)
+    }
+
+    @Volatile var lastApk: File? = null
+
+    /** Sistemin kurulum onay ekranını açar (PackageInstaller); olmazsa klasik yönteme geçer. */
     fun install(context: Context, apk: File) {
+        lastApk = apk
+        try {
+            installWithSession(context, apk)
+        } catch (e: Exception) {
+            installWithIntent(context, apk)
+        }
+    }
+
+    private fun installWithSession(context: Context, apk: File) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(context.packageName)
@@ -169,13 +193,23 @@ class InstallReceiver : BroadcastReceiver() {
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
-                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-                context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                try {
+                    context.startActivity(confirm!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: Exception) {
+                    // Onay ekranı açılamadıysa klasik yükleyiciyle dene
+                    Updater.lastApk?.let { runCatching { Updater.installWithIntent(context, it) } }
+                }
             }
             PackageInstaller.STATUS_SUCCESS -> Unit // uygulama yeniden başlatılır
+            PackageInstaller.STATUS_FAILURE_ABORTED -> Unit // kullanıcı vazgeçti
             else -> {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "bilinmeyen hata"
-                Toast.makeText(context, "Güncelleme kurulamadı: $msg", Toast.LENGTH_LONG).show()
+                val text = "Güncelleme kurulamadı: $msg"
+                Updater.lastError = text
+                Updater.onError?.invoke(text) ?: Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                // Oturum yöntemi reddedildiyse klasik yükleyiciyi dene
+                Updater.lastApk?.let { runCatching { Updater.installWithIntent(context, it) } }
             }
         }
     }

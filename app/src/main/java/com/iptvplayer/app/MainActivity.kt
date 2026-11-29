@@ -16,6 +16,11 @@ import com.iptvplayer.app.ui.MainViewModel
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
+    override fun onResume() {
+        super.onResume()
+        vm.onResume()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {

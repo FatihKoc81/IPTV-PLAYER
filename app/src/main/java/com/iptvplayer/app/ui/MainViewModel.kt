@@ -44,7 +44,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     var updateSource by mutableStateOf(store.updateSource()); private set
 
+    private var installAfterPermission = false
+
+    /** Uygulama öne geldiğinde: izin ekranından dönüldüyse kuruluma devam et. */
+    fun onResume() {
+        if (installAfterPermission && Updater.canInstall(getApplication())) {
+            installAfterPermission = false
+            downloadAndInstall()
+        }
+    }
+
     init {
+        Updater.onError = { msg -> viewModelScope.launch { updateMessage = msg } }
         Updater.customRepo = updateSource
         checkUpdate(silent = true)
     }
@@ -77,7 +88,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val info = update ?: return
         val ctx = getApplication<Application>()
         if (!Updater.canInstall(ctx)) {
-            updateMessage = "Kurulum için izin gerekiyor: açılan ekranda \"IPTV Player\" için \"Bu kaynaktan izin ver\"i aç, sonra geri dönüp tekrar \"İndir ve kur\"a bas."
+            installAfterPermission = true
             Updater.openInstallPermission(ctx)
             return
         }
