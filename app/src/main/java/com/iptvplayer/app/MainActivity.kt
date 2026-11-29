@@ -24,6 +24,11 @@ class MainActivity : ComponentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    override fun onPause() {
+        super.onPause()
+        vm.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
         vm.onResume()

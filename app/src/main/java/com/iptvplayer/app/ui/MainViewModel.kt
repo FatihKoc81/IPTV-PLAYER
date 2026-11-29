@@ -50,7 +50,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var installAfterPermission = false
 
     /** Uygulama öne geldiğinde: izin ekranından dönüldüyse kuruluma devam et. */
+    private var pausedAt = 0L
+    fun onPause() { pausedAt = System.currentTimeMillis() }
+
     fun onResume() {
+        // Uygulamadan 5 dk'dan uzun çıkıldıysa Özel Kanal kilitlenir
+        if (adultOpen && pausedAt > 0 && System.currentTimeMillis() - pausedAt > 5 * 60_000) lockAdult()
         refreshWatchState()
         if (tab == Tab.HOME) loadHome()
         if (installAfterPermission && Updater.canInstall(getApplication())) {
@@ -366,6 +371,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .filter { it.name.contains(q, true) || it.group.contains(q, true) }.distinctBy { it.url }.take(60)
     }
 
+    // ---- Ayarlar ve Özel Kanallar (şifreli)
+    var settingsOpen by mutableStateOf(false)
+    var settingsPage by mutableStateOf<String?>(null)
+    var adultOpen by mutableStateOf(false); private set
+    var adultList by mutableStateOf<List<Channel>?>(null); private set
+    val hasAdultPin get() = store.adultPinHash() != null
+
+    /** PIN doğruysa (ya da ilk kez belirleniyorsa) Özel Kanallar'ı açar. */
+    fun unlockAdult(pin: String, newPin: Boolean): Boolean {
+        if (newPin) store.setAdultPin(pin)
+        else if (store.adultPinHash() != com.iptvplayer.app.data.Adult.hash(pin)) return false
+        adultOpen = true
+        adultList = null
+        viewModelScope.launch { adultList = store.adultChannels() }
+        return true
+    }
+
+    /** Çıkınca kilitlenir ve liste bellekten silinir. */
+    fun lockAdult() { adultOpen = false; adultList = null }
+
+    fun changeAdultPin(old: String, new: String): Boolean {
+        if (hasAdultPin && store.adultPinHash() != com.iptvplayer.app.data.Adult.hash(old)) return false
+        store.setAdultPin(new); return true
+    }
+
     fun selectTab(t: Tab) {
         if (t == tab && openPlaylist != null && t != Tab.LISTS) return
         tab = t
@@ -379,6 +409,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Geri: açık listeden listelere, sekmeden ana sayfaya. */
     fun back(): Boolean {
+        if (adultOpen) { lockAdult(); return true }
+        if (settingsPage != null) { settingsPage = null; return true }
+        if (settingsOpen) { settingsOpen = false; return true }
         if (details != null) { details = null; return true }
         if (searchOpen) { searchOpen = false; return true }
         if ((tab == Tab.LISTS || tab == Tab.FILMS || tab == Tab.SERIES) && openPlaylist != null) { close(); return true }

@@ -67,10 +67,23 @@ class PlaylistStore(private val context: Context) {
     }
 
     suspend fun channels(p: Playlist): List<Channel> = withContext(Dispatchers.IO) {
-        val f = file(p.id)
-        val text = if (f.exists()) f.readText() else fetch(p.source).also { f.writeText(it) }
-        M3uParser.parse(text)
+        M3uParser.parse(rawText(p)).filterNot { Adult.isAdult(it) }
     }
+
+    private fun rawText(p: Playlist): String {
+        val f = file(p.id)
+        return if (f.exists()) f.readText() else fetch(p.source).also { f.writeText(it) }
+    }
+
+    /** Yalnızca Özel Kanallar ekranı için: tüm listelerdeki yetişkin içerik. */
+    suspend fun adultChannels(): List<Channel> = withContext(Dispatchers.IO) {
+        playlists().filterNot { it.source.startsWith("archive:") }.flatMap { p ->
+            runCatching { M3uParser.parse(rawText(p)).filter { Adult.isAdult(it) } }.getOrDefault(emptyList())
+        }.distinctBy { it.url }
+    }
+
+    fun adultPinHash(): String? = prefs.getString("adult_pin", null)
+    fun setAdultPin(pin: String) = prefs.edit().putString("adult_pin", Adult.hash(pin)).apply()
 
     suspend fun refresh(p: Playlist): Pair<Playlist, List<Channel>> = withContext(Dispatchers.IO) {
         val text = fetch(p.source)
@@ -79,7 +92,7 @@ class PlaylistStore(private val context: Context) {
         file(p.id).writeText(text)
         val updated = p.copy(updatedAt = System.currentTimeMillis(), channelCount = channels.size)
         savePlaylists(playlists().map { if (it.id == p.id) updated else it })
-        updated to channels
+        updated to channels.filterNot { Adult.isAdult(it) }
     }
 
     fun delete(p: Playlist) {
@@ -102,7 +115,7 @@ class PlaylistStore(private val context: Context) {
         } catch (e: IOException) {
             if (f.exists()) f.readText() else throw e
         }
-        LiveTv.channels(text)
+        LiveTv.channels(text).filterNot { Adult.isAdult(it) }
     }
 
     /** iptv-org kategori listesi (12 saat önbellek), ör. 7/24 film kanalları. */
@@ -114,7 +127,7 @@ class PlaylistStore(private val context: Context) {
         } catch (e: IOException) {
             if (f.exists()) f.readText() else throw e
         }
-        M3uParser.mergeDuplicates(M3uParser.parse(text))
+        M3uParser.mergeDuplicates(M3uParser.parse(text)).filterNot { Adult.isAdult(it) }
     }
 
     suspend fun countries(): List<Country> = withContext(Dispatchers.IO) {
@@ -155,9 +168,10 @@ class PlaylistStore(private val context: Context) {
                 alternatives = o.optJSONArray("alt")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList(),
             )
         }
-    }.getOrDefault(emptyList())
+    }.getOrDefault(emptyList()).filterNot { Adult.isAdult(it) }
 
     fun addRecentChannel(c: Channel) {
+        if (Adult.isAdult(c)) return // özel kanallar geçmişe yazılmaz
         addRecent(c.url)
         val list = (listOf(c) + recentChannels().filter { it.url != c.url }).take(20)
         val arr = JSONArray()

@@ -325,3 +325,29 @@ class PlayerControlsShot {
         return b
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
+class SettingsShot : ScreenshotBase() {
+    @Test
+    fun settings() {
+        launch()
+        vm().settingsOpen = true
+        rule.waitForIdle()
+        save(rule.onRoot(), "18-ayarlar")
+        vm().settingsPage = "parental"
+        rule.waitForIdle()
+        save(rule.onRoot(), "19-ebeveyn")
+        // Kilit mantığı: ilk şifre belirlenir, yanlış şifre açmaz, çıkınca kilitlenir
+        check(vm().unlockAdult("1234", newPin = true))
+        check(vm().adultOpen)
+        vm().lockAdult()
+        check(!vm().adultOpen)
+        check(!vm().unlockAdult("9999", newPin = false))
+        check(vm().unlockAdult("1234", newPin = false))
+        rule.waitForIdle()
+        save(rule.onRoot(), "20-ozel-kanal")
+        check(vm().back()); check(!vm().adultOpen)
+    }
+}
