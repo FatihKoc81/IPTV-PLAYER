@@ -69,7 +69,8 @@ abstract class ScreenshotBase {
         val arr = JSONArray()
             .put(JSONObject().put("id", "f1").put("name", "Filmler").put("source", "archive:films").put("updatedAt", 1795000000000).put("count", 16))
             .put(JSONObject().put("id", "s1").put("name", "Diziler").put("source", "archive:series").put("updatedAt", 1795000000000).put("count", 12))
-        ctx.getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putString("playlists", arr.toString()).commit()
+        ctx.getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putString("playlists", arr.toString())
+            .putInt("catver_archive:films", 99).putInt("catver_archive:series", 99).commit()
     }
 
     protected fun vm() = androidx.lifecycle.ViewModelProvider(activity!!)[MainViewModel::class.java]

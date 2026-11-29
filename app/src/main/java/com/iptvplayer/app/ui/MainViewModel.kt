@@ -282,6 +282,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var episodesError by mutableStateOf<String?>(null); private set
     var searchOpen by mutableStateOf(false)
     var searchQuery by mutableStateOf("")
+    /** Artınca arama ekranı sesli aramayı başlatır (kumandadaki mikrofon tuşu, 🎤 düğmesi). */
+    var voiceTick by mutableStateOf(0)
+    fun startVoiceSearch() { searchOpen = true; voiceTick++ }
     var browseLoading by mutableStateOf(false); private set
 
     fun inMyList(c: Channel) = myList.any { it.url == c.url }
@@ -332,10 +335,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         var p = playlists.firstOrNull { it.source == source } ?: store.add(name, source).also { playlists = store.playlists() }
         var list = store.channels(p)
         // Eski biçimde indirilmişse (izlenme/açıklama yok) bir kez yenile
-        if (list.none { it.description != null } || list.none { it.views != null }) {
-            runCatching { store.refresh(p) }.onSuccess { p = it.first; list = it.second; playlists = store.playlists() }
+        val stale = !store.catalogVersionOk(source)
+        if (stale || list.none { it.description != null } || list.none { it.views != null }) {
+            runCatching { store.refresh(p) }.onSuccess { p = it.first; list = it.second; playlists = store.playlists(); store.markCatalogVersion(source) }
         }
-        return list.sortedByDescending { it.views ?: 0 }
+        return list.filterNot { isBroken(it) }.sortedByDescending { it.views ?: 0 }
     }
 
     /** Tür kutusuna basınca: Filmler ızgarası o türle açılır. */

@@ -392,6 +392,7 @@ class PlayerActivity : ComponentActivity() {
                         handler.post(hideInfo)
                     }
                 } catch (e: Exception) {
+                    if (e.message?.contains("video dosyası yok") == true) store.markBroken(ch.url, true)
                     showInfo("${ch.name}\nAçılamadı: ${e.message}", sticky = true)
                 }
             }

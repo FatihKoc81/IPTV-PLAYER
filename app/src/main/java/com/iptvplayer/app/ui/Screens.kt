@@ -93,16 +93,39 @@ import com.iptvplayer.app.player.PlayerActivity
 
 const val SAMPLE_PLAYLIST = "https://iptv-org.github.io/iptv/countries/tr.m3u"
 
+/** Marka logosu: kırmızı-turuncu kare içinde eğik "F" ve oynat üçgeni. */
 @Composable
 fun Logo(size: Int = 40) {
-    Box(
-        Modifier.size(size.dp).clip(CircleShape)
-            .background(Brush.linearGradient(listOf(Color(0xFFFF6B35), Color(0xFFE50914), Color(0xFF7A0A12)))),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.size((size * 0.78f).dp).clip(CircleShape).background(Color(0xFF111111)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.PlayArrow, null, tint = Color(0xFFFF6B35), modifier = Modifier.size((size * 0.5f).dp))
+    androidx.compose.foundation.Canvas(Modifier.size(size.dp)) {
+        val w = this.size.width
+        val r = w * 0.26f
+        drawRoundRect(
+            brush = Brush.linearGradient(listOf(Color(0xFFFF7A2F), Color(0xFFE50914), Color(0xFF8E0A16)),
+                start = androidx.compose.ui.geometry.Offset(0f, 0f), end = androidx.compose.ui.geometry.Offset(w, w)),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+        )
+        // Hafif parlaklık
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent), endY = w * 0.55f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+        )
+        val u = w / 100f
+        val skew = 6f * u
+        fun bar(x: Float, y: Float, bw: Float, bh: Float) {
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(x + skew, y); lineTo(x + bw + skew, y); lineTo(x + bw, y + bh); lineTo(x, y + bh); close()
+            }
+            drawPath(p, Color.White)
         }
+        // F: dikey gövde + üst kol + orta kol (eğik)
+        bar(26 * u, 20 * u, 17 * u, 62 * u)
+        bar(30 * u, 20 * u, 46 * u, 15 * u)
+        bar(29 * u, 44 * u, 33 * u, 13 * u)
+        // Oynat üçgeni (F'nin alt boşluğunda)
+        val tri = androidx.compose.ui.graphics.Path().apply {
+            moveTo(52 * u, 62 * u); lineTo(52 * u, 82 * u); lineTo(70 * u, 72 * u); close()
+        }
+        drawPath(tri, Color.White.copy(alpha = 0.95f))
     }
 }
 
@@ -223,7 +246,7 @@ internal fun PlaylistRow(p: Playlist, onOpen: () -> Unit, onRefresh: () -> Unit,
         Box(
             Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(AccentGradient),
             contentAlignment = Alignment.Center,
-        ) { Text(p.name.take(1).uppercase(), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color.White) }
+        ) { Text(p.name.take(1).uppercase(java.util.Locale.forLanguageTag("tr")), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color.White) }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(p.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -520,7 +543,7 @@ internal fun ChannelCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onL
                 Box(
                     Modifier.size(40.dp).clip(CircleShape).background(AccentGradient),
                     contentAlignment = Alignment.Center,
-                ) { Text(c.name.take(1).uppercase(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+                ) { Text(c.name.take(1).uppercase(java.util.Locale.forLanguageTag("tr")), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White) }
             }
             if (c.logo != null) {
                 SubcomposeAsyncImage(

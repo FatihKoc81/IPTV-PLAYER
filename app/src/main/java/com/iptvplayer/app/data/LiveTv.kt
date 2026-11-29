@@ -42,7 +42,7 @@ object LiveTv {
     }
 
     fun source(code: String) = PREFIX + code.lowercase()
-    fun codeOf(source: String) = source.removePrefix(PREFIX).uppercase()
+    fun codeOf(source: String) = source.removePrefix(PREFIX).uppercase(java.util.Locale.forLanguageTag("tr"))
 
     /** Kategori listesi (ör. "movies" = 7/24 ücretsiz film kanalları). */
     fun categoryUrl(cat: String) = "https://iptv-org.github.io/iptv/categories/$cat.m3u"

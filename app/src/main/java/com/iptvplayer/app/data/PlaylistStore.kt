@@ -204,6 +204,10 @@ class PlaylistStore(private val context: Context) {
         prefs.edit().putString("broken", m.entries.joinToString("\n") { "${it.key} ${it.value}" }).apply()
     }
 
+    // Katalog biçimi değişince bir kez yeniden indirilir
+    fun catalogVersionOk(source: String) = prefs.getInt("catver_$source", 0) >= CATALOG_VERSION
+    fun markCatalogVersion(source: String) = prefs.edit().putInt("catver_$source", CATALOG_VERSION).apply()
+
     fun autoDub(): Boolean = prefs.getBoolean("auto_dub", true)
     fun setAutoDub(v: Boolean) = prefs.edit().putBoolean("auto_dub", v).apply()
 
@@ -226,7 +230,7 @@ class PlaylistStore(private val context: Context) {
 
     private fun fetch(source: String): String {
         val src = source.trim()
-        if (src == ArchiveSource.SOURCE) return ArchiveSource.buildM3u()
+        if (src == ArchiveSource.SOURCE) return ArchiveSource.buildM3u(maxItems = 22000)
         if (src == ArchiveSource.SOURCE_SERIES) return ArchiveSource.buildM3u(maxItems = 8000, series = true)
         val input: InputStream = when {
             src.startsWith("http://", true) || src.startsWith("https://", true) -> openHttp(src)
@@ -278,6 +282,7 @@ class PlaylistStore(private val context: Context) {
     }
 
     companion object {
+        const val CATALOG_VERSION = 2
         const val USER_AGENT = "Mozilla/5.0 (Linux; Android 10) IPTVPlayer/1.0"
         private const val KEY_PLAYLISTS = "playlists"
         private const val KEY_FAVORITES = "favorites"

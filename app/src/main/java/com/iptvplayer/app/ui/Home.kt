@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -154,6 +155,11 @@ private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onH
             item {
                 Box(Modifier.tvCard(outline = false, shape = CircleShape) { vm.searchOpen = true }.padding(8.dp)) {
                     Icon(Icons.Rounded.Search, "Ara", tint = Color.White)
+                }
+            }
+            item {
+                Box(Modifier.tvCard(outline = false, shape = CircleShape) { vm.startVoiceSearch() }.padding(8.dp)) {
+                    Icon(Icons.Rounded.Mic, "Sesli ara", tint = Color.White)
                 }
             }
             items(Tab.entries) { t ->
@@ -316,7 +322,7 @@ private fun GenreTile(name: String, wide: Boolean, onClick: () -> Unit) {
             .background(Brush.verticalGradient(listOf(Color(0xFF3B3B3F), Color(0xFF26262A)))),
         contentAlignment = Alignment.Center,
     ) {
-        Text(name.uppercase(), color = Color.White, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+        Text(name.uppercase(java.util.Locale.forLanguageTag("tr")), color = Color.White, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
             style = if (wide) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
             letterSpacing = 1.sp, maxLines = 2, modifier = Modifier.padding(8.dp))
     }
@@ -489,10 +495,35 @@ private fun SearchOverlay(vm: MainViewModel, wide: Boolean) {
     val context = LocalContext.current
     val fr = remember { FocusRequester() }
     val results = remember(vm.searchQuery, vm.allFilms, vm.allSeries) { vm.searchResults() }
+    var listening by remember { mutableStateOf(false) }
+    val voice = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { r ->
+        listening = false
+        val text = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!text.isNullOrBlank()) vm.searchQuery = text
+    }
+    fun listen() {
+        val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Film, dizi ya da kanal adını söyle")
+        try { listening = true; voice.launch(i) } catch (e: Exception) {
+            listening = false
+            vm.message = "Bu cihazda sesli arama yok. Google uygulamasını yükleyip tekrar dene."
+        }
+    }
+    LaunchedEffect(vm.voiceTick) { if (vm.voiceTick > 0) listen() }
     Column(Modifier.fillMaxSize().background(Background).padding(horizontal = if (wide) 40.dp else 12.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(vm.searchQuery, { vm.searchQuery = it }, singleLine = true, modifier = Modifier.weight(1f).focusRequester(fr),
-                placeholder = { Text("Film, dizi ya da kanal ara") }, leadingIcon = { Icon(Icons.Rounded.Search, null) })
+                placeholder = { Text("Film, dizi ya da kanal ara… ya da 🎤 ile söyle") }, leadingIcon = { Icon(Icons.Rounded.Search, null) })
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.size(52.dp).tvCard(outline = false, shape = CircleShape) { listen() }
+                    .background(if (listening) Accent1 else Color.White.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.Mic, "Sesli ara", tint = Color.White) }
             IconButton(onClick = { vm.searchOpen = false }) { Icon(Icons.Rounded.Close, "Kapat", tint = Color.White) }
         }
         Spacer(Modifier.height(12.dp))

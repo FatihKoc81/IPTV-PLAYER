@@ -23,9 +23,20 @@ object ArchiveSource {
         "Film_Noir" to "Kara Film",
         "SciFi_Horror" to "Bilim Kurgu & Korku",
         "Comedy_Films" to "Komedi",
-        "classic_cartoons" to "Çizgi Film",
+        "animationandcartoons" to "Animasyon",
         "silent_films" to "Sessiz Film",
         "feature_films" to "Klasik Filmler",
+    )
+
+    /** Telifi bitmiş (1977 öncesi) ya da açık lisanslı içerik. Kullanıcıların yüklediği yeni, telifli filmler alınmaz. */
+    private const val LEGAL = "(year:[1890 TO 1977] OR licenseurl:*creativecommons* OR licenseurl:*publicdomain*)"
+
+    /** Konu etiketi -> tür (ilk eşleşen). */
+    private val SUBJECT_GENRES = listOf(
+        "western" to "Western", "horror" to "Korku", "sci-fi" to "Bilim Kurgu", "science fiction" to "Bilim Kurgu",
+        "war" to "Savaş", "crime" to "Polisiye", "mystery" to "Gerilim", "thriller" to "Gerilim", "noir" to "Kara Film",
+        "comedy" to "Komedi", "musical" to "Müzikal", "romance" to "Romantik", "adventure" to "Macera",
+        "action" to "Aksiyon", "documentary" to "Belgesel", "drama" to "Dram", "animation" to "Animasyon", "cartoon" to "Animasyon",
     )
 
     fun isArchive(url: String) = url.startsWith(SCHEME)
@@ -33,7 +44,7 @@ object ArchiveSource {
     /** Arşivdeki filmleri (en çok izlenenden aza) M3U metni olarak döndürür. */
     /** Dizi aramaları: biri boş dönerse sıradaki denenir. */
     private val SERIES_QUERIES = listOf(
-        "mediatype:movies AND collection:(classic_tv)",
+        "mediatype:movies AND collection:(classic_tv) AND $LEGAL",
         "mediatype:movies AND subject:(\"tv series\" OR \"television series\" OR sitcom)",
     )
 
@@ -49,7 +60,7 @@ object ArchiveSource {
             }
             throw IOException("Dizi arşivi boş geldi ya da ulaşılamadı. (${last?.message})")
         }
-        return buildFor("mediatype:movies AND collection:(" + GENRES.keys.joinToString(" OR ") + ") AND NOT collection:($SERIES_COLLECTIONS)", maxItems, false)
+        return buildFor("mediatype:movies AND collection:(" + GENRES.keys.joinToString(" OR ") + ") AND NOT collection:($SERIES_COLLECTIONS) AND $LEGAL", maxItems, false)
     }
 
     private fun buildFor(q: String, maxItems: Int, series: Boolean): String {
@@ -59,7 +70,7 @@ object ArchiveSource {
         val seen = HashSet<String>()
         while (count < maxItems) {
             val url = "https://archive.org/advancedsearch.php?q=${enc(q)}" +
-                "&fl[]=identifier&fl[]=title&fl[]=year&fl[]=collection&fl[]=downloads&fl[]=avg_rating&fl[]=num_reviews&fl[]=language&fl[]=description" +
+                "&fl[]=identifier&fl[]=title&fl[]=year&fl[]=collection&fl[]=downloads&fl[]=avg_rating&fl[]=num_reviews&fl[]=language&fl[]=description&fl[]=subject" +
                 "&sort[]=${enc("downloads desc")}" +
                 "&rows=1000&page=$page&output=json"
             val docs = JSONObject(get(url)).getJSONObject("response").getJSONArray("docs")
@@ -81,7 +92,12 @@ object ArchiveSource {
             if (id.isBlank() || !seen.add(id)) continue
             val title = d.optString("title").ifBlank { id }.replace(',', ' ').replace('\n', ' ').replace('"', '\'').trim()
             val year = d.opt("year")?.toString()?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
-            val group = if (series) decadeOf(d.opt("collection"), year) else genreOf(d.opt("collection"))
+            val lang = languageCode(d.opt("language"))
+            val group = when {
+                series -> decadeOf(d.opt("collection"), year)
+                lang == "tr" -> "Türk Filmleri"
+                else -> subjectGenre(d.opt("subject")) ?: genreOf(d.opt("collection"))
+            }
             val name = if (series) seriesTitle(title) else if (year != null) "$title ($year)" else title
             val attrs = StringBuilder()
             attrs.append(" tvg-logo=\"https://archive.org/services/img/$id\" group-title=\"$group\"")
@@ -89,13 +105,22 @@ object ArchiveSource {
             d.optLong("downloads", -1).takeIf { it >= 0 }?.let { attrs.append(" views=\"$it\"") }
             d.optDouble("avg_rating").takeIf { !it.isNaN() }?.let { attrs.append(" rating=\"$it\"") }
             d.optInt("num_reviews", 0).takeIf { it > 0 }?.let { attrs.append(" votes=\"$it\"") }
-            languageCode(d.opt("language"))?.let { attrs.append(" language=\"$it\"") }
+            lang?.let { attrs.append(" language=\"$it\"") }
             cleanDescription(d.opt("description"))?.let { attrs.append(" desc=\"$it\"") }
             sb.append("#EXTINF:-1").append(attrs).append(",").append(name).append('\n')
             sb.append(if (series) SERIES_SCHEME else SCHEME).append(id).append('\n')
             n++
         }
         return n
+    }
+
+    fun subjectGenre(v: Any?): String? {
+        val text = when (v) {
+            is JSONArray -> (0 until v.length()).joinToString(" ") { v.optString(it) }
+            null -> return null
+            else -> v.toString()
+        }.lowercase()
+        return SUBJECT_GENRES.firstOrNull { Regex("\\b" + Regex.escape(it.first) + "\\b").containsMatchIn(text) }?.second
     }
 
     /** HTML'siz, tek satır, en fazla 300 karakter açıklama. */
@@ -108,7 +133,7 @@ object ArchiveSource {
         val t = raw.replace(Regex("<[^>]+>"), " ").replace("&nbsp;", " ").replace("&amp;", "&")
             .replace('"', '\'').replace(',', '‚').replace(Regex("\\s+"), " ").trim()
         if (t.length < 15) return null
-        return if (t.length > 300) t.take(297).substringBeforeLast(' ') + "…" else t
+        return if (t.length > 240) t.take(237).substringBeforeLast(' ') + "…" else t
     }
 
     /** classic_tv_1960s -> "1960'lar" */
@@ -126,7 +151,8 @@ object ArchiveSource {
     /** "Bonanza public domain episodes" -> "Bonanza" */
     fun seriesTitle(t: String): String = t
         .replace(Regex("(?i)\\b(public domain episodes|complete series|tv show|tv series|episodes|full episodes)\\b"), "")
-        .replace(Regex("\\s{2,}"), " ").trim().trimEnd('-', ':', '|').trim().ifBlank { t }
+        .replace(Regex("\\(\\s*\\d{0,2}\\s*\\)"), "")
+        .replace(Regex("\\s{2,}"), " ").trim().trimEnd('-', ':', '|', '.').trim().ifBlank { t }
 
     /** Dizi kaydındaki bölüm videoları (aynı bölümün farklı biçimleri tekilleştirilir). */
     fun episodes(id: String, seriesName: String): List<Channel> {
@@ -140,13 +166,32 @@ object ArchiveSource {
         return byEpisode.entries.sortedWith(compareBy(naturalOrder<String>()) { it.key.padNumbers() }).map { (base, fs) ->
             val best = fs.filter { it.format.contains("h.264", true) || it.format.contains("MPEG4", true) }.maxByOrNull { it.size }
                 ?: fs.maxBy { it.size }
-            val title = best.title.ifBlank { base.substringAfterLast('/').replace('_', ' ').replace('.', ' ').trim() }
+            val raw = best.title.ifBlank { base.substringAfterLast('/') }
+            val se = Regex("(?i)s(\\d{1,2})\\s*e(\\d{1,3})").find(raw)
             val folder = base.substringBeforeLast('/', "")
-            val season = Regex("(?i)(season|sezon|s)\\s*(\\d{1,2})").find(folder)?.groupValues?.get(2)?.toIntOrNull()
+            val season = se?.groupValues?.get(1)?.toIntOrNull()
+                ?: Regex("(?i)(season|sezon|s)\\s*(\\d{1,2})").find(folder)?.groupValues?.get(2)?.toIntOrNull()
+            val title = prettyEpisode(raw, se?.groupValues?.get(2)?.toIntOrNull(), seriesName)
             Channel(
                 name = title, group = if (season != null) "$season. Sezon" else seriesName, logo = "https://archive.org/services/img/$id",
                 url = "https://archive.org/download/${enc(id)}/" + best.name.split('/').joinToString("/") { enc(it) },
             )
+        }
+    }
+
+    /** "s01e02 TheLoneRangerFightsOn" -> "2. Bölüm: The Lone Ranger Fights On" */
+    fun prettyEpisode(raw: String, ep: Int?, series: String): String {
+        var t = raw.replace(Regex("(?i)s\\d{1,2}\\s*e\\d{1,3}"), " ").replace('_', ' ').replace('.', ' ')
+        t = t.replace(Regex("([a-zçğıöşü])([A-ZÇĞİÖŞÜ])"), "$1 $2")
+        t = t.replace(Regex("(?i)\\(\\s*tv rip\\s*\\)|\\b(512kb|h264|xvid|dvdrip)\\b"), " ")
+        t = t.replace(Regex("^\\s*" + Regex.escape(series) + "\\s*[-–:]?\\s*", RegexOption.IGNORE_CASE), "")
+        t = t.replace(Regex("\\s{2,}"), " ").trim().trim('-', '–', ':').trim()
+        val num = ep ?: Regex("^(\\d{1,3})\\s*[-–:]\\s*").find(t)?.groupValues?.get(1)?.toIntOrNull()
+        if (ep == null && num != null) t = t.replace(Regex("^\\d{1,3}\\s*[-–:]\\s*"), "")
+        return when {
+            num != null && t.isNotBlank() -> "$num. Bölüm: $t"
+            num != null -> "$num. Bölüm"
+            else -> t.ifBlank { raw }
         }
     }
 
