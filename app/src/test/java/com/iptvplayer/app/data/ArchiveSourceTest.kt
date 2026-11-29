@@ -17,7 +17,7 @@ class ArchiveSourceTest {
         val docs = JSONArray(
             """[
               {"identifier":"night_of_the_living_dead","title":"Night of the Living Dead","year":1968,"collection":["SciFi_Horror","feature_films"],"downloads":2500000,"avg_rating":4.4,"num_reviews":120,"language":"English"},
-              {"identifier":"his_girl_friday","title":"His Girl Friday, 1940","year":"1940","collection":"comedy_films"},
+              {"identifier":"his_girl_friday","title":"His Girl Friday, 1940","year":"1940","collection":"Comedy_Films"},
               {"identifier":"x_no_year","title":"","collection":["moviesandfilms"]},
               {"identifier":"night_of_the_living_dead","title":"dup"}
             ]"""

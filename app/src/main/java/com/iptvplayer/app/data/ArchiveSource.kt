@@ -17,11 +17,12 @@ object ArchiveSource {
     const val SOURCE_SERIES = "archive:series"
     private const val SERIES_COLLECTIONS = "classic_tv"
     const val SCHEME = "archive://"
+    const val SERIES_SCHEME = "archive-series://"
 
     private val GENRES = linkedMapOf(
         "Film_Noir" to "Kara Film",
         "SciFi_Horror" to "Bilim Kurgu & Korku",
-        "comedy_films" to "Komedi",
+        "Comedy_Films" to "Komedi",
         "classic_cartoons" to "Çizgi Film",
         "silent_films" to "Sessiz Film",
         "feature_films" to "Klasik Filmler",
@@ -32,9 +33,8 @@ object ArchiveSource {
     /** Arşivdeki filmleri (en çok izlenenden aza) M3U metni olarak döndürür. */
     /** Dizi aramaları: biri boş dönerse sıradaki denenir. */
     private val SERIES_QUERIES = listOf(
-        "mediatype:movies AND collection:(classic_tv OR classic_tv_1950s OR classic_tv_1960s OR television)",
-        "mediatype:movies AND subject:(\"tv series\" OR \"television series\" OR \"tv show\" OR sitcom)",
-        "mediatype:movies AND title:(episode) AND collection:(moviesandfilms OR opensource_movies)",
+        "mediatype:movies AND collection:(classic_tv)",
+        "mediatype:movies AND subject:(\"tv series\" OR \"television series\" OR sitcom)",
     )
 
     fun buildM3u(maxItems: Int = 6000, series: Boolean = false): String {
@@ -59,7 +59,7 @@ object ArchiveSource {
         val seen = HashSet<String>()
         while (count < maxItems) {
             val url = "https://archive.org/advancedsearch.php?q=${enc(q)}" +
-                "&fl[]=identifier&fl[]=title&fl[]=year&fl[]=collection&fl[]=downloads&fl[]=avg_rating&fl[]=num_reviews&fl[]=language" +
+                "&fl[]=identifier&fl[]=title&fl[]=year&fl[]=collection&fl[]=downloads&fl[]=avg_rating&fl[]=num_reviews&fl[]=language&fl[]=description" +
                 "&sort[]=${enc("downloads desc")}" +
                 "&rows=1000&page=$page&output=json"
             val docs = JSONObject(get(url)).getJSONObject("response").getJSONArray("docs")
@@ -81,8 +81,8 @@ object ArchiveSource {
             if (id.isBlank() || !seen.add(id)) continue
             val title = d.optString("title").ifBlank { id }.replace(',', ' ').replace('\n', ' ').replace('"', '\'').trim()
             val year = d.opt("year")?.toString()?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
-            val group = if (series) seriesName(title) else genreOf(d.opt("collection"))
-            val name = if (year != null && !series) "$title ($year)" else title
+            val group = if (series) decadeOf(d.opt("collection"), year) else genreOf(d.opt("collection"))
+            val name = if (series) seriesTitle(title) else if (year != null) "$title ($year)" else title
             val attrs = StringBuilder()
             attrs.append(" tvg-logo=\"https://archive.org/services/img/$id\" group-title=\"$group\"")
             year?.let { attrs.append(" year=\"$it\"") }
@@ -90,12 +90,67 @@ object ArchiveSource {
             d.optDouble("avg_rating").takeIf { !it.isNaN() }?.let { attrs.append(" rating=\"$it\"") }
             d.optInt("num_reviews", 0).takeIf { it > 0 }?.let { attrs.append(" votes=\"$it\"") }
             languageCode(d.opt("language"))?.let { attrs.append(" language=\"$it\"") }
+            cleanDescription(d.opt("description"))?.let { attrs.append(" desc=\"$it\"") }
             sb.append("#EXTINF:-1").append(attrs).append(",").append(name).append('\n')
-            sb.append(SCHEME).append(id).append('\n')
+            sb.append(if (series) SERIES_SCHEME else SCHEME).append(id).append('\n')
             n++
         }
         return n
     }
+
+    /** HTML'siz, tek satır, en fazla 300 karakter açıklama. */
+    fun cleanDescription(v: Any?): String? {
+        val raw = when (v) {
+            is JSONArray -> (0 until v.length()).joinToString(" ") { v.optString(it) }
+            null -> return null
+            else -> v.toString()
+        }
+        val t = raw.replace(Regex("<[^>]+>"), " ").replace("&nbsp;", " ").replace("&amp;", "&")
+            .replace('"', '\'').replace(',', '‚').replace(Regex("\\s+"), " ").trim()
+        if (t.length < 15) return null
+        return if (t.length > 300) t.take(297).substringBeforeLast(' ') + "…" else t
+    }
+
+    /** classic_tv_1960s -> "1960'lar" */
+    fun decadeOf(c: Any?, year: String?): String {
+        val cols = when (c) {
+            is JSONArray -> List(c.length()) { c.optString(it) }
+            null -> emptyList()
+            else -> listOf(c.toString())
+        }
+        val dec = cols.firstNotNullOfOrNull { Regex("classic_tv_(\\d{4})s").find(it)?.groupValues?.get(1) }
+            ?: year?.take(3)?.let { it + "0" }
+        return if (dec != null) "$dec'ler" else "Klasik Diziler"
+    }
+
+    /** "Bonanza public domain episodes" -> "Bonanza" */
+    fun seriesTitle(t: String): String = t
+        .replace(Regex("(?i)\\b(public domain episodes|complete series|tv show|tv series|episodes|full episodes)\\b"), "")
+        .replace(Regex("\\s{2,}"), " ").trim().trimEnd('-', ':', '|').trim().ifBlank { t }
+
+    /** Dizi kaydındaki bölüm videoları (aynı bölümün farklı biçimleri tekilleştirilir). */
+    fun episodes(id: String, seriesName: String): List<Channel> {
+        val json = get("https://archive.org/metadata/${enc(id)}/files")
+        val files = JSONObject(json).optJSONArray("result") ?: return emptyList()
+        data class F(val name: String, val format: String, val size: Long, val title: String)
+        val vids = (0 until files.length()).map { files.getJSONObject(it) }
+            .map { F(it.optString("name"), it.optString("format"), it.optString("size").toLongOrNull() ?: 0, it.optString("title")) }
+            .filter { it.name.endsWith(".mp4", true) || it.name.endsWith(".m4v", true) }
+        val byEpisode = vids.groupBy { it.name.substringBeforeLast('.').replace(Regex("(?i)(_512kb|\\.ia|_edit)$"), "") }
+        return byEpisode.entries.sortedWith(compareBy(naturalOrder<String>()) { it.key.padNumbers() }).map { (base, fs) ->
+            val best = fs.filter { it.format.contains("h.264", true) || it.format.contains("MPEG4", true) }.maxByOrNull { it.size }
+                ?: fs.maxBy { it.size }
+            val title = best.title.ifBlank { base.substringAfterLast('/').replace('_', ' ').replace('.', ' ').trim() }
+            val folder = base.substringBeforeLast('/', "")
+            val season = Regex("(?i)(season|sezon|s)\\s*(\\d{1,2})").find(folder)?.groupValues?.get(2)?.toIntOrNull()
+            Channel(
+                name = title, group = if (season != null) "$season. Sezon" else seriesName, logo = "https://archive.org/services/img/$id",
+                url = "https://archive.org/download/${enc(id)}/" + best.name.split('/').joinToString("/") { enc(it) },
+            )
+        }
+    }
+
+    private fun String.padNumbers() = replace(Regex("\\d+")) { it.value.padStart(5, '0') }.lowercase()
 
     /** "The Lucy Show - Episode 12" -> "The Lucy Show" */
     fun seriesName(title: String): String {

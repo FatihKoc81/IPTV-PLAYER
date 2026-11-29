@@ -16,7 +16,9 @@ data class Channel(
     val votes: Int? = null,
     val views: Long? = null,
     val language: String? = null, // ör. "en", "tr"
+    val description: String? = null,
 ) {
+    val isSeries: Boolean get() = url.startsWith("archive-series://")
     val allUrls: List<String> get() = listOf(url) + alternatives
 }
 

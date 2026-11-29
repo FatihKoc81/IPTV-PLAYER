@@ -273,21 +273,107 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var homeGenres by mutableStateOf<List<Pair<String, List<Channel>>>>(emptyList()); private set
     var recentChannels by mutableStateOf(store.recentChannels()); private set
 
+    // ---- Netflix tarzı göz atma
+    var allFilms by mutableStateOf<List<Channel>>(emptyList()); private set
+    var allSeries by mutableStateOf<List<Channel>>(emptyList()); private set
+    var myList by mutableStateOf(store.myList()); private set
+    var details by mutableStateOf<Channel?>(null)
+    var episodes by mutableStateOf<List<Channel>?>(null); private set
+    var episodesError by mutableStateOf<String?>(null); private set
+    var searchOpen by mutableStateOf(false)
+    var searchQuery by mutableStateOf("")
+    var browseLoading by mutableStateOf(false); private set
+
+    fun inMyList(c: Channel) = myList.any { it.url == c.url }
+    fun toggleMyList(c: Channel) {
+        myList = if (inMyList(c)) myList.filterNot { it.url == c.url } else listOf(c) + myList
+        store.setMyList(myList)
+        favorites = if (c.url in favorites) favorites - c.url else favorites + c.url
+        store.setFavorites(favorites)
+    }
+
+    /** Film/dizi detayını açar; diziyse bölümleri getirir. */
+    fun showDetails(c: Channel) {
+        details = c
+        episodes = null
+        episodesError = null
+        if (c.isSeries) viewModelScope.launch {
+            try {
+                episodes = withContext(Dispatchers.IO) {
+                    ArchiveSource.episodes(c.url.removePrefix(ArchiveSource.SERIES_SCHEME), c.name)
+                }.map { it.copy(language = c.language) }
+                if (episodes.isNullOrEmpty()) episodesError = "Bu dizide oynatılabilir bölüm bulunamadı."
+            } catch (e: Exception) {
+                episodesError = "Bölümler alınamadı: ${e.message}"
+            }
+        }
+    }
+
+    /** Filmler ve diziler katalogunu (önbellekten, gerekirse internetten) yükler. */
+    fun loadCatalog() {
+        if (browseLoading) return
+        browseLoading = true
+        viewModelScope.launch {
+            try {
+                allFilms = catalog(ArchiveSource.SOURCE, "Filmler")
+                allSeries = catalog(ArchiveSource.SOURCE_SERIES, "Diziler")
+                homeFilms = allFilms.take(30)
+                homeGenres = allFilms.groupBy { it.group }.entries.sortedByDescending { it.value.size }.map { it.key to it.value.take(25) }
+                homeSeries = allSeries.take(30)
+            } catch (e: Exception) {
+                message = "Katalog yüklenemedi: ${e.message}"
+            } finally {
+                browseLoading = false
+            }
+        }
+    }
+
+    private suspend fun catalog(source: String, name: String): List<Channel> {
+        var p = playlists.firstOrNull { it.source == source } ?: store.add(name, source).also { playlists = store.playlists() }
+        var list = store.channels(p)
+        // Eski biçimde indirilmişse (izlenme/açıklama yok) bir kez yenile
+        if (list.none { it.description != null } || list.none { it.views != null }) {
+            runCatching { store.refresh(p) }.onSuccess { p = it.first; list = it.second; playlists = store.playlists() }
+        }
+        return list.sortedByDescending { it.views ?: 0 }
+    }
+
+    /** Tür kutusuna basınca: Filmler ızgarası o türle açılır. */
+    fun openGenre(genre: String) {
+        tab = Tab.FILMS
+        val p = playlists.firstOrNull { it.source == ArchiveSource.SOURCE } ?: return
+        work {
+            channels = store.channels(p)
+            sortMode = SortMode.POPULAR
+            query = ""
+            selectedGroup = genre
+            openPlaylist = p
+        }
+    }
+
+    fun searchResults(): List<Channel> {
+        val q = searchQuery.trim()
+        if (q.length < 2) return emptyList()
+        return (allFilms + allSeries + homeLive + homeMovieChannels)
+            .filter { it.name.contains(q, true) || it.group.contains(q, true) }.distinctBy { it.url }.take(60)
+    }
+
     fun selectTab(t: Tab) {
         if (t == tab && openPlaylist != null && t != Tab.LISTS) return
         tab = t
         when (t) {
             Tab.HOME -> { close(); loadHome() }
             Tab.LIVE -> openLive()
-            Tab.FILMS -> openArchive(ArchiveSource.SOURCE, "Filmler")
-            Tab.SERIES -> openArchive(ArchiveSource.SOURCE_SERIES, "Diziler")
+            Tab.FILMS, Tab.SERIES -> { close(); if (allFilms.isEmpty() || allSeries.isEmpty()) loadCatalog() }
             Tab.LISTS -> close()
         }
     }
 
     /** Geri: açık listeden listelere, sekmeden ana sayfaya. */
     fun back(): Boolean {
-        if (tab == Tab.LISTS && openPlaylist != null) { close(); return true }
+        if (details != null) { details = null; return true }
+        if (searchOpen) { searchOpen = false; return true }
+        if ((tab == Tab.LISTS || tab == Tab.FILMS || tab == Tab.SERIES) && openPlaylist != null) { close(); return true }
         if (tab != Tab.HOME) { selectTab(Tab.HOME); return true }
         return false
     }
@@ -295,6 +381,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Ana sayfa sıraları: önbellekteki canlı TV, filmler, diziler. */
     fun loadHome() {
         recentChannels = store.recentChannels()
+        if (allFilms.isEmpty() || allSeries.isEmpty()) loadCatalog()
         viewModelScope.launch {
             runCatching { homeLive = store.liveChannels(store.liveCountry()).filterNot { isBroken(it) }.take(24) }
             playlists.firstOrNull { it.source == ArchiveSource.SOURCE }?.let { p ->
@@ -445,4 +532,4 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-enum class Tab(val label: String) { HOME("Ana Sayfa"), LIVE("Canlı TV"), FILMS("Filmler"), SERIES("Diziler"), LISTS("Listelerim") }
+enum class Tab(val label: String) { HOME("Ana Sayfa"), SERIES("Diziler"), FILMS("Filmler"), LIVE("Canlı TV"), LISTS("Listem") }

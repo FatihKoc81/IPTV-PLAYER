@@ -90,10 +90,10 @@ class PlayerActivity : ComponentActivity() {
         playerView = PlayerView(this).apply {
             setBackgroundColor(Color.BLACK)
             keepScreenOn = true
-            controllerShowTimeoutMs = 3000
-            setShowNextButton(false)
-            setShowPreviousButton(false)
-            isFocusable = true
+            useController = false // kendi (YouTube tarzı) kontrollerimiz var
+        }
+        controlsView = androidx.compose.ui.platform.ComposeView(this).apply {
+            setContent { com.iptvplayer.app.ui.IptvTheme { PlayerControls(cs, actions) } }
         }
         info = TextView(this).apply {
             setTextColor(Color.WHITE)
@@ -105,11 +105,13 @@ class PlayerActivity : ComponentActivity() {
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(playerView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(controlsView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             val m = (24 * resources.displayMetrics.density).toInt()
             addView(info, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { setMargins(m, m, m, m) })
         }
         setContentView(root)
-        playerView.requestFocus()
+        controlsView.requestFocus()
+        handler.post(ticker)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -153,6 +155,11 @@ class PlayerActivity : ComponentActivity() {
         player?.release()
         player = null
         handler.removeCallbacks(hideInfo)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        handler.removeCallbacks(ticker)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -279,15 +286,87 @@ class PlayerActivity : ComponentActivity() {
     private fun dubItem(client: DubClient, id: String, k: Int) =
         MediaItem.Builder().setUri(client.chunkUrl(id, k)).setMediaId(k.toString()).build()
 
+    // ---------------------------------------------------------------- YouTube tarzı kontroller
+    private val cs = ControlsState()
+    private lateinit var controlsView: androidx.compose.ui.platform.ComposeView
+    private val speeds = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            player?.let { p ->
+                cs.playing = p.isPlaying || (p.playWhenReady && p.playbackState == Player.STATE_BUFFERING)
+                cs.buffering = p.playbackState == Player.STATE_BUFFERING
+                cs.live = p.isCurrentMediaItemLive || p.duration == androidx.media3.common.C.TIME_UNSET
+                cs.position = p.currentPosition
+                cs.duration = p.duration.coerceAtLeast(0)
+            }
+            handler.postDelayed(this, 400)
+        }
+    }
+
+    private fun showControls() {
+        cs.visible = true
+        cs.touch()
+        controlsView.requestFocus()
+    }
+
+    private val actions = object : ControlsActions {
+        override fun playPause() {
+            val p = player ?: return
+            if (p.isPlaying) p.pause() else { if (p.playbackState == Player.STATE_ENDED) p.seekTo(0); p.play() }
+        }
+        override fun seekBy(ms: Long) {
+            val p = player ?: return
+            if (cs.live) return
+            val target = (p.currentPosition + ms).coerceIn(0, if (p.duration > 0) p.duration else Long.MAX_VALUE)
+            p.seekTo(target)
+            cs.position = target
+            cs.seekSide = if (ms < 0) -1 else 1
+            cs.seekText = "${kotlin.math.abs(ms) / 1000} saniye"
+            cs.seekTick = System.currentTimeMillis()
+        }
+        override fun seekTo(ms: Long) { player?.seekTo(ms); cs.position = ms }
+        override fun prev() { if (index > 0) play(index - 1) }
+        override fun next() { if (index < channels.size - 1) play(index + 1) }
+        override fun cycleSpeed() {
+            if (dubMode) { showInfo("Dublajlı izlerken hız değiştirilemez"); return }
+            val nextSpeed = speeds[(speeds.indexOf(cs.speed) + 1) % speeds.size]
+            cs.speed = nextSpeed
+            player?.setPlaybackSpeed(nextSpeed)
+        }
+        override fun toggleZoom() {
+            cs.zoom = !cs.zoom
+            playerView.resizeMode = if (cs.zoom) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+    }
+
+    private fun updateTitle() {
+        val ch = channels[index]
+        cs.title = com.iptvplayer.app.data.M3uParser.cleanName(ch.name)
+        cs.subtitle = listOfNotNull(
+            ch.group.takeIf { it.isNotBlank() }, ch.year?.toString(),
+            if (channels.size > 1) "${index + 1} / ${channels.size}" else null,
+        ).joinToString(" • ")
+        cs.chips = listOfNotNull(
+            if (dubMode) "🎙 Türkçe dublaj" else null,
+            ch.language?.let { com.iptvplayer.app.ui.Lang.badge(it) },
+            ch.rating?.let { "★ %.1f".format(it) },
+        )
+        cs.hasPrev = index > 0
+        cs.hasNext = index < channels.size - 1
+    }
+
     private fun play(i: Int) {
         val n = channels.size
         index = ((i % n) + n) % n
+        updateTitle()
+        showControls()
         triedAsHls = false
         altIndex = 0
         resumeMs = 0
         store.addRecentChannel(channels[index])
         prepare(channels[index], forceHls = false)
-        showInfo("${index + 1}. ${channels[index].name}\n${channels[index].group}")
     }
 
     private val resolved = HashMap<String, String>()
@@ -310,7 +389,7 @@ class PlayerActivity : ComponentActivity() {
                         prepare(ch, forceHls)
                         if (resumeAfterResolve > 0) player?.seekTo(resumeAfterResolve)
                         resumeAfterResolve = 0
-                        showInfo("${index + 1}. ${ch.name}\n${ch.group}")
+                        handler.post(hideInfo)
                     }
                 } catch (e: Exception) {
                     showInfo("${ch.name}\nAçılamadı: ${e.message}", sticky = true)
@@ -383,12 +462,25 @@ class PlayerActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
-            val controllerOpen = playerView.isControllerFullyVisible
             when (event.keyCode) {
                 KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> if (!dubMode) { play(index + 1); return true }
                 KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> if (!dubMode) { play(index - 1); return true }
-                KeyEvent.KEYCODE_DPAD_UP -> if (!controllerOpen && !dubMode) { play(index + 1); return true }
-                KeyEvent.KEYCODE_DPAD_DOWN -> if (!controllerOpen && !dubMode) { play(index - 1); return true }
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> { actions.playPause(); showControls(); return true }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { actions.seekBy(15_000); return true }
+                KeyEvent.KEYCODE_MEDIA_REWIND -> { actions.seekBy(-15_000); return true }
+            }
+            if (!cs.visible) {
+                when (event.keyCode) {
+                    // Kontroller kapalıyken: sağ/sol 15 sn, yukarı/aşağı canlıda kanal değiştirir
+                    KeyEvent.KEYCODE_DPAD_LEFT -> { actions.seekBy(-15_000); return true }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> { actions.seekBy(15_000); return true }
+                    KeyEvent.KEYCODE_DPAD_UP -> { if (cs.live && !dubMode) play(index + 1) else showControls(); return true }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> { if (cs.live && !dubMode) play(index - 1) else showControls(); return true }
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { showControls(); return true }
+                }
+            } else {
+                cs.touch()
+                if (event.keyCode == KeyEvent.KEYCODE_BACK) { cs.visible = false; return true }
             }
         }
         return super.dispatchKeyEvent(event)

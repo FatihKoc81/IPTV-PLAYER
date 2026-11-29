@@ -14,6 +14,8 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.compose.ui.test.onRoot
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
@@ -48,6 +50,27 @@ abstract class ScreenshotBase {
     val rule = createEmptyComposeRule()
 
     protected var activity: MainActivity? = null
+
+    /** Açıklamalı film + dizi kataloğu (ağ gerekmeden). */
+    protected fun seedCatalog() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        File(ctx.filesDir, "playlists").mkdirs()
+        val genres = listOf("Kara Film", "Komedi", "Bilim Kurgu & Korku", "Sessiz Film", "Klasik Filmler")
+        val films = buildString {
+            append("#EXTM3U\n")
+            for (i in 1..16) append("#EXTINF:-1 group-title=\"${genres[i % genres.size]}\" year=\"${1930 + i * 2}\" views=\"${300000 * (17 - i)}\" rating=\"4.${i % 9}\" votes=\"40\" language=\"en\" desc=\"Küçük bir kasabada geçen gizemli bir hikâye: genç bir dedektif‚ kimsenin çözemediği bir vakanın peşine düşer.\",Klasik Film $i (${1930 + i * 2})\narchive://f$i\n")
+        }
+        val series = buildString {
+            append("#EXTM3U\n")
+            for (i in 1..12) append("#EXTINF:-1 group-title=\"${if (i % 2 == 0) "1950'ler" else "1960'lar"}\" views=\"${200000 * (13 - i)}\" desc=\"Bir ailenin çiftlikteki komik maceralarını anlatan klasik dizi.\",Klasik Dizi $i\narchive-series://s$i\n")
+        }
+        File(ctx.filesDir, "playlists/f1.m3u").writeText(films)
+        File(ctx.filesDir, "playlists/s1.m3u").writeText(series)
+        val arr = JSONArray()
+            .put(JSONObject().put("id", "f1").put("name", "Filmler").put("source", "archive:films").put("updatedAt", 1795000000000).put("count", 16))
+            .put(JSONObject().put("id", "s1").put("name", "Diziler").put("source", "archive:series").put("updatedAt", 1795000000000).put("count", 12))
+        ctx.getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putString("playlists", arr.toString()).commit()
+    }
 
     protected fun vm() = androidx.lifecycle.ViewModelProvider(activity!!)[MainViewModel::class.java]
 
@@ -216,40 +239,23 @@ class LiveShot : ScreenshotBase() {
     }
 }
 
+
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w400dp-h860dp-xxhdpi")
 class FilmsShot : ScreenshotBase() {
     @Test
     fun films() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        File(ctx.filesDir, "playlists").mkdirs()
-        val films = listOf(
-            arrayOf("Night of the Living Dead", "1968", "Bilim Kurgu & Korku", "2500000", "4.4", "en"),
-            arrayOf("His Girl Friday", "1940", "Komedi", "900000", "4.6", "en"),
-            arrayOf("Nosferatu", "1922", "Sessiz Film", "1500000", "4.2", ""),
-            arrayOf("Metropolis", "1927", "Sessiz Film", "1200000", "4.7", "de"),
-            arrayOf("Yeşilçam Klasiği", "1965", "Klasik Filmler", "40000", "4.1", "tr"),
-            arrayOf("Detour", "1945", "Kara Film", "300000", "3.9", "en"),
-        )
-        val m3u = buildString {
-            append("#EXTM3U\n")
-            films.forEachIndexed { i, f ->
-                append("#EXTINF:-1 group-title=\"${f[2]}\" year=\"${f[1]}\" views=\"${f[3]}\" rating=\"${f[4]}\" votes=\"50\"")
-                if (f[5].isNotEmpty()) append(" language=\"${f[5]}\"")
-                append(",${f[0]} (${f[1]})\narchive://film$i\n")
-            }
-        }
-        File(ctx.filesDir, "playlists/f1.m3u").writeText(m3u)
-        val arr = JSONArray().put(JSONObject().put("id", "f1").put("name", "Filmler").put("source", "archive:films").put("updatedAt", 1795000000000).put("count", films.size))
-        ctx.getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putString("playlists", arr.toString()).commit()
+        seedCatalog()
         launch()
-        goTab(Tab.FILMS)
-        rule.waitUntil(8000) { rule.onAllNodesWithText("Sırala:", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        save(rule.onRoot(), "11-filmler")
-        goTab(Tab.HOME)
+        vm().loadCatalog()
         rule.waitUntil(8000) { rule.onAllNodesWithText("Oynat", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         save(rule.onRoot(), "12-ana-sayfa")
+        goTab(Tab.FILMS)
+        save(rule.onRoot(), "11-filmler")
+        vm().showDetails(vm().allFilms.first())
+        rule.waitForIdle()
+        save(rule.onRoot(), "15-detay")
     }
 }
 
@@ -259,20 +265,57 @@ class FilmsShot : ScreenshotBase() {
 class TvHomeShot : ScreenshotBase() {
     @Test
     fun tvHome() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        File(ctx.filesDir, "playlists").mkdirs()
-        val m3u = buildString {
-            append("#EXTM3U\n")
-            for (i in 1..14) append("#EXTINF:-1 group-title=\"${if (i % 2 == 0) "Komedi" else "Kara Film"}\" year=\"${1930 + i}\" views=\"${100000 * (15 - i)}\" rating=\"4.${i % 9}\" votes=\"40\" language=\"en\",Klasik Film $i (${1930 + i})\narchive://f$i\n")
-        }
-        File(ctx.filesDir, "playlists/f1.m3u").writeText(m3u)
-        val arr = JSONArray().put(JSONObject().put("id", "f1").put("name", "Filmler").put("source", "archive:films").put("updatedAt", 1795000000000).put("count", 14))
-        ctx.getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putString("playlists", arr.toString()).commit()
+        seedCatalog()
         launch()
-        vm().loadHome()
+        vm().loadCatalog()
         rule.waitUntil(8000) { rule.onAllNodesWithText("Oynat", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         save(rule.onRoot(), "13-tv-ana-sayfa")
-        rule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Bugün en çok izlenen 10 film"))
-        save(rule.onRoot(), "14-tv-top10")
+        goTab(Tab.SERIES)
+        save(rule.onRoot(), "14-tv-diziler")
+    }
+}
+
+/** Oynatıcı kontrolleri (tek başına çizilir). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
+class PlayerControlsShot {
+    @get:Rule
+    val rule = androidx.compose.ui.test.junit4.createComposeRule()
+
+    @Test
+    fun controls() {
+        val st = com.iptvplayer.app.player.ControlsState().apply {
+            title = "Güldür Güldür Show - 453. Bölüm"; subtitle = "Komedi • 2026 • 3 / 12"
+            chips = listOf("🎙 Türkçe dublaj", "🇬🇧 EN", "★ 4.3"); position = 3_000; duration = 8_291_000
+            playing = true; hasPrev = true; hasNext = true; seekSide = 1; seekText = "15 saniye"
+        }
+        val act = object : com.iptvplayer.app.player.ControlsActions {
+            override fun playPause() {}; override fun seekBy(ms: Long) {}; override fun seekTo(ms: Long) {}
+            override fun prev() {}; override fun next() {}; override fun cycleSpeed() {}; override fun toggleZoom() {}
+        }
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF203040))) {
+                com.iptvplayer.app.player.PlayerControls(st, act)
+            }
+        }
+        rule.mainClock.advanceTimeBy(500)
+        val bmp = rule.onRoot().captureToImageCompat()
+        File("build/shots").mkdirs()
+        File("build/shots/16-oynatici.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun androidx.compose.ui.test.SemanticsNodeInteraction.captureToImageCompat(): Bitmap {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
+        val view = (androidx.test.core.app.ApplicationProvider.getApplicationContext<Context>().let { null } ?: run {
+            val cls = Class.forName("android.view.WindowManagerGlobal")
+            val wmg = cls.getMethod("getInstance").invoke(null)
+            val f = cls.getDeclaredField("mViews").apply { isAccessible = true }
+            @Suppress("UNCHECKED_CAST") (f.get(wmg) as List<View>).last()
+        })
+        val b = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(b))
+        return b
     }
 }

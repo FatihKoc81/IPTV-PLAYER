@@ -359,7 +359,9 @@ internal fun ChannelsScreen(vm: MainViewModel, playlist: Playlist) {
     }
 
     val play: (Int) -> Unit = { index ->
-        PlayerActivity.start(context, visible, index, dub = vm.shouldAutoDub(visible[index]))
+        val c = visible[index]
+        if (c.url.startsWith(ArchiveSource.SCHEME) || c.isSeries) vm.showDetails(c)
+        else PlayerActivity.start(context, visible, index, dub = vm.shouldAutoDub(c))
     }
 
     menuFor?.let { i ->
@@ -503,7 +505,7 @@ private fun ChannelGrid(list: List<Channel>, vm: MainViewModel, play: (Int) -> U
 
 @Composable
 internal fun ChannelCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    if (c.url.startsWith(ArchiveSource.SCHEME)) { PosterCard(c, favorite, onClick, onLongClick); return }
+    if (c.url.startsWith(ArchiveSource.SCHEME) || c.isSeries) { PosterCard(c, favorite, onClick, onLongClick); return }
     Column(
         Modifier
             .tvCard(onLongClick = onLongClick, onClick = onClick)

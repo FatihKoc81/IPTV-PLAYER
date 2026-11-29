@@ -169,6 +169,27 @@ class PlaylistStore(private val context: Context) {
         prefs.edit().putString("recent_ch", arr.toString()).apply()
     }
 
+    // ---- Listem (favori film/dizi/kanallar, tam bilgiyle)
+    fun myList(): List<Channel> = runCatching {
+        val arr = JSONArray(prefs.getString("my_list", "[]"))
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            Channel(name = o.getString("n"), url = o.getString("u"), logo = o.optString("l").ifBlank { null },
+                group = o.optString("g"), language = o.optString("lang").ifBlank { null },
+                year = o.optInt("y", 0).takeIf { it > 0 }, description = o.optString("d").ifBlank { null },
+                rating = o.optDouble("r").takeIf { !it.isNaN() && it > 0 })
+        }
+    }.getOrDefault(emptyList())
+
+    fun setMyList(list: List<Channel>) {
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(JSONObject().put("n", it.name).put("u", it.url).put("l", it.logo ?: "").put("g", it.group)
+                .put("lang", it.language ?: "").put("y", it.year ?: 0).put("d", it.description ?: "").put("r", it.rating ?: 0.0))
+        }
+        prefs.edit().putString("my_list", arr.toString()).apply()
+    }
+
     // ---- Bozuk yayınlar: adres -> son hata zamanı (12 saat sonra tekrar denenir)
     fun broken(): Map<String, Long> {
         val now = System.currentTimeMillis()
