@@ -409,6 +409,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Geri: açık listeden listelere, sekmeden ana sayfaya. */
     fun back(): Boolean {
+        if (showStudio) { showStudio = false; return true }
         if (adultOpen) { lockAdult(); return true }
         if (settingsPage != null) { settingsPage = null; return true }
         if (settingsOpen) { settingsOpen = false; return true }

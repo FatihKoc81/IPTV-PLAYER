@@ -462,6 +462,11 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Geri: oynatıcıdan doğrudan çık
+        if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) finish()
+            return true
+        }
         if (event.action == KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> if (!dubMode) { play(index + 1); return true }
@@ -481,7 +486,7 @@ class PlayerActivity : ComponentActivity() {
                 }
             } else {
                 cs.touch()
-                if (event.keyCode == KeyEvent.KEYCODE_BACK) { cs.visible = false; return true }
+
             }
         }
         return super.dispatchKeyEvent(event)

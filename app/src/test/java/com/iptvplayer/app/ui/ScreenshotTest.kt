@@ -351,3 +351,33 @@ class SettingsShot : ScreenshotBase() {
         check(vm().back()); check(!vm().adultOpen)
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
+class BackKeyTest : ScreenshotBase() {
+    private fun pressBack() {
+        val a = activity!!
+        a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK))
+        a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun backNavigatesEverywhere() {
+        launch()
+        // Arama açık + metin kutusu odaklı -> geri aramayı kapatır
+        vm().searchOpen = true; rule.waitForIdle()
+        pressBack(); check(!vm().searchOpen) { "arama kapanmadı" }
+        // Ayarlar alt sayfası -> ayarlar -> ana ekran
+        vm().settingsOpen = true; vm().settingsPage = "parental"; rule.waitForIdle()
+        pressBack(); check(vm().settingsPage == null)
+        pressBack(); check(!vm().settingsOpen)
+        // Sekme -> ana sayfa
+        vm().selectTab(Tab.LISTS); rule.waitForIdle()
+        pressBack(); check(vm().tab == Tab.HOME)
+        // Ana sayfada ilk geri uygulamayı kapatmaz
+        pressBack(); check(!activity!!.isFinishing) { "tek basışta kapandı" }
+        pressBack(); check(activity!!.isFinishing) { "iki basışta kapanmadı" }
+    }
+}
