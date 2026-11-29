@@ -23,26 +23,23 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 
-val Background = Color(0xFF07090E)
-val SurfaceColor = Color(0xFF121722)
+val Background = Color(0xFF0A0A0A)
+val SurfaceColor = Color(0xFF181818)
 val Glass = Color.White.copy(alpha = 0.06f)
 val GlassBorder = Color.White.copy(alpha = 0.10f)
-val Accent1 = Color(0xFF38BDF8)   // camgöbeği
-val Accent2 = Color(0xFF8B5CF6)   // mor
+val Accent1 = Color(0xFFE50914)   // sinema kırmızısı
+val Accent2 = Color(0xFFB20710)
 val AccentGradient = Brush.linearGradient(listOf(Accent1, Accent2))
-val BackgroundGradient = Brush.radialGradient(
-    listOf(Color(0xFF1B1F3A), Color(0xFF0B0E18), Background), radius = 2200f,
-    center = androidx.compose.ui.geometry.Offset(0f, 0f),
-)
-val Muted = Color(0xFF94A3B8)
+val BackgroundGradient = Brush.verticalGradient(listOf(Color(0xFF141414), Background))
+val Muted = Color(0xFFA3A3A3)
 
 private val colors = darkColorScheme(
     primary = Accent1,
-    onPrimary = Color(0xFF04131C),
+    onPrimary = Color.White,
     secondary = Accent2,
     background = Background,
     surface = SurfaceColor,
-    surfaceVariant = Color(0xFF1E2532),
+    surfaceVariant = Color(0xFF232323),
     onSurface = Color(0xFFE5E7EB),
 )
 
@@ -74,16 +71,16 @@ fun Modifier.tvCard(
     onClick: () -> Unit,
 ): Modifier {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "scale")
+    val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "scale")
     val borderColor = when {
-        focused -> MaterialTheme.colorScheme.primary
-        selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+        focused -> Color.White
+        selected -> Color.White.copy(alpha = 0.35f)
         outline -> Color.White.copy(alpha = 0.07f)
         else -> Color.Transparent
     }
     return this
         .graphicsLayer { scaleX = scale; scaleY = scale }
-        .then(if (focused) Modifier.shadow(18.dp, shape, ambientColor = Accent1, spotColor = Accent1) else Modifier)
+        .then(if (focused) Modifier.shadow(20.dp, shape) else Modifier)
         .onFocusChanged { focused = it.isFocused }
         .border(if (focused) 3.dp else 1.dp, borderColor, shape)
         .clip(shape)

@@ -248,7 +248,31 @@ class FilmsShot : ScreenshotBase() {
         rule.waitUntil(8000) { rule.onAllNodesWithText("Sırala:", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         save(rule.onRoot(), "11-filmler")
         goTab(Tab.HOME)
-        rule.waitUntil(8000) { rule.onAllNodesWithText("ÖNE ÇIKAN FİLM", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(8000) { rule.onAllNodesWithText("Oynat", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         save(rule.onRoot(), "12-ana-sayfa")
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
+class TvHomeShot : ScreenshotBase() {
+    @Test
+    fun tvHome() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        File(ctx.filesDir, "playlists").mkdirs()
+        val m3u = buildString {
+            append("#EXTM3U\n")
+            for (i in 1..14) append("#EXTINF:-1 group-title=\"${if (i % 2 == 0) "Komedi" else "Kara Film"}\" year=\"${1930 + i}\" views=\"${100000 * (15 - i)}\" rating=\"4.${i % 9}\" votes=\"40\" language=\"en\",Klasik Film $i (${1930 + i})\narchive://f$i\n")
+        }
+        File(ctx.filesDir, "playlists/f1.m3u").writeText(m3u)
+        val arr = JSONArray().put(JSONObject().put("id", "f1").put("name", "Filmler").put("source", "archive:films").put("updatedAt", 1795000000000).put("count", 14))
+        ctx.getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putString("playlists", arr.toString()).commit()
+        launch()
+        vm().loadHome()
+        rule.waitUntil(8000) { rule.onAllNodesWithText("Oynat", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        save(rule.onRoot(), "13-tv-ana-sayfa")
+        rule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Bugün en çok izlenen 10 film"))
+        save(rule.onRoot(), "14-tv-top10")
     }
 }

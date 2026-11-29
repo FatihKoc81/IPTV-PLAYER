@@ -105,6 +105,18 @@ class PlaylistStore(private val context: Context) {
         LiveTv.channels(text)
     }
 
+    /** iptv-org kategori listesi (12 saat önbellek), ör. 7/24 film kanalları. */
+    suspend fun categoryChannels(cat: String): List<Channel> = withContext(Dispatchers.IO) {
+        val f = File(dir, "cat_$cat.m3u")
+        val fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < 12 * 3600_000L
+        val text = if (fresh) f.readText() else try {
+            LiveTv.get(LiveTv.categoryUrl(cat)).also { f.writeText(it) }
+        } catch (e: IOException) {
+            if (f.exists()) f.readText() else throw e
+        }
+        M3uParser.mergeDuplicates(M3uParser.parse(text))
+    }
+
     suspend fun countries(): List<Country> = withContext(Dispatchers.IO) {
         val f = File(dir, "countries.json")
         runCatching {

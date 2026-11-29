@@ -269,6 +269,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var homeLive by mutableStateOf<List<Channel>>(emptyList()); private set
     var homeFilms by mutableStateOf<List<Channel>>(emptyList()); private set
     var homeSeries by mutableStateOf<List<Channel>>(emptyList()); private set
+    var homeMovieChannels by mutableStateOf<List<Channel>>(emptyList()); private set
+    var homeGenres by mutableStateOf<List<Pair<String, List<Channel>>>>(emptyList()); private set
     var recentChannels by mutableStateOf(store.recentChannels()); private set
 
     fun selectTab(t: Tab) {
@@ -296,7 +298,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { homeLive = store.liveChannels(store.liveCountry()).filterNot { isBroken(it) }.take(24) }
             playlists.firstOrNull { it.source == ArchiveSource.SOURCE }?.let { p ->
-                runCatching { homeFilms = store.channels(p).filter { it.views != null }.sortedByDescending { it.views }.take(30) }
+                runCatching {
+                    val all = store.channels(p).filter { it.views != null }.sortedByDescending { it.views }
+                    homeFilms = all.take(30)
+                    homeGenres = all.groupBy { it.group }.entries.sortedByDescending { it.value.size }
+                        .map { it.key to it.value.take(25) }
+                }
+            }
+            runCatching {
+                homeMovieChannels = store.categoryChannels("movies").filterNot { isBroken(it) }
+                    .sortedByDescending { it.language == "tr" || it.name.contains("TR", true) }.take(30)
             }
             playlists.firstOrNull { it.source == ArchiveSource.SOURCE_SERIES }?.let { p ->
                 runCatching {

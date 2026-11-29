@@ -96,9 +96,14 @@ const val SAMPLE_PLAYLIST = "https://iptv-org.github.io/iptv/countries/tr.m3u"
 @Composable
 fun Logo(size: Int = 40) {
     Box(
-        Modifier.size(size.dp).clip(RoundedCornerShape((size / 3.5f).dp)).background(AccentGradient),
+        Modifier.size(size.dp).clip(CircleShape)
+            .background(Brush.linearGradient(listOf(Color(0xFFFF6B35), Color(0xFFE50914), Color(0xFF7A0A12)))),
         contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size((size * 0.62f).dp)) }
+    ) {
+        Box(Modifier.size((size * 0.78f).dp).clip(CircleShape).background(Color(0xFF111111)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.PlayArrow, null, tint = Color(0xFFFF6B35), modifier = Modifier.size((size * 0.5f).dp))
+        }
+    }
 }
 
 
@@ -678,41 +683,36 @@ private fun CountryPicker(countries: List<com.iptvplayer.app.data.Country>, onDi
 
 /** Film/dizi afişi: dil rozeti (Türkçe değilse), yıl, puan, izlenme. */
 @Composable
-internal fun PosterCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    Column(Modifier.tvCard(onLongClick = onLongClick, onClick = onClick).background(MaterialTheme.colorScheme.surface)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Brush.verticalGradient(listOf(Color(0xFF1F2937), Color(0xFF0B1220))))) {
-            SubcomposeAsyncImage(
-                model = c.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("🎬", fontSize = 32.sp) } },
-            )
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
-            val lang = c.language
-            if (Lang.isForeign(lang)) {
-                Row(
-                    Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { Text(Lang.badge(lang!!) + "  🎙", style = MaterialTheme.typography.labelSmall, color = Color.White) }
-            } else if (lang == "tr") {
-                Text("🇹🇷 Türkçe", style = MaterialTheme.typography.labelSmall, color = Color.White,
-                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 3.dp))
-            }
-            if (favorite) Icon(Icons.Default.Favorite, "Favori", tint = Color(0xFFFF5370),
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp))
-            Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
-                val meta = listOfNotNull(
-                    c.year?.toString(),
-                    c.rating?.let { "★ %.1f".format(it) },
-                ).joinToString(" · ")
-                if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall, color = Color(0xFFFCD34D))
-                c.views?.let { Text(formatViews(it), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f)) }
-            }
-        }
-        Text(
-            M3uParser.cleanName(c.name).replace(Regex("\\s*\\(\\d{4}\\)$"), ""), maxLines = 2, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).height(34.dp),
+internal fun PosterCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, showTitle: Boolean = true) {
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+            .tvCard(outline = false, shape = RoundedCornerShape(6.dp), onLongClick = onLongClick, onClick = onClick)
+            .background(Brush.verticalGradient(listOf(Color(0xFF2A2A2A), Color(0xFF141414))))
+    ) {
+        val title = M3uParser.cleanName(c.name).replace(Regex("\\s*\\(\\d{4}\\)$"), "")
+        SubcomposeAsyncImage(
+            model = c.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+            error = { Box(Modifier.fillMaxSize().padding(10.dp), contentAlignment = Alignment.Center) {
+                Text(title, fontWeight = FontWeight.Black, color = Color.White, textAlign = TextAlign.Center, maxLines = 4) } },
         )
+        if (showTitle) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.92f))))
+        val lang = c.language
+        if (Lang.isForeign(lang)) {
+            Text(Lang.badge(lang!!) + " 🎙", style = MaterialTheme.typography.labelSmall, color = Color.White,
+                modifier = Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(4.dp))
+                    .background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 5.dp, vertical = 2.dp))
+        } else if (lang == "tr") {
+            Text("🇹🇷 TR", style = MaterialTheme.typography.labelSmall, color = Color.White,
+                modifier = Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(4.dp))
+                    .background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 5.dp, vertical = 2.dp))
+        }
+        if (favorite) Icon(Icons.Default.Favorite, "Favori", tint = Accent1,
+            modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(16.dp))
+        if (showTitle) Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+            Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White,
+                style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+            val meta = listOfNotNull(c.year?.toString(), c.rating?.let { "★ %.1f".format(it) }).joinToString(" · ")
+            if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall, color = Color(0xFF46D369))
+        }
     }
 }
