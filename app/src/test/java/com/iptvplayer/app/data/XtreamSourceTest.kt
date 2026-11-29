@@ -83,6 +83,16 @@ class XtreamSourceTest {
         assertEquals("$base/series/ali/s%C3%BCper/202.mkv", eps[1].url)
     }
 
+    @Test
+    fun m3uUrlBecomesXtream() {
+        val x = XtreamSource.fromM3uUrl("http://tv.ornek.com:8080/get.php?username=ali&password=s%C3%BCper&type=m3u_plus&output=ts")!!
+        val a = XtreamSource.decode(x)
+        assertEquals("http://tv.ornek.com:8080", a.server)
+        assertEquals("ali", a.user)
+        assertEquals("süper", a.pass)
+        assertEquals(null, XtreamSource.fromM3uUrl("https://iptv-org.github.io/iptv/countries/tr.m3u"))
+    }
+
     @Test(expected = java.io.IOException::class)
     fun wrongPassword() {
         XtreamSource.buildM3u(XtreamSource.encode(base, "ali", "yanlis"))

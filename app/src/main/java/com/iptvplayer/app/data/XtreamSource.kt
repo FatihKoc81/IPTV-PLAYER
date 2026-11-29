@@ -22,6 +22,19 @@ object XtreamSource {
 
     fun isXtream(source: String) = source.startsWith(PREFIX)
 
+    /** "http://sunucu:8080/get.php?username=a&password=b&type=m3u_plus" -> Xtream kaynağı (yoksa null). */
+    fun fromM3uUrl(url: String): String? {
+        val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return null
+        if (u.path?.endsWith("get.php") != true) return null
+        val q = (u.rawQuery ?: return null).split('&').associate {
+            java.net.URLDecoder.decode(it.substringBefore('='), "UTF-8") to java.net.URLDecoder.decode(it.substringAfter('=', ""), "UTF-8")
+        }
+        val user = q["username"]?.ifBlank { null } ?: return null
+        val pass = q["password"]?.ifBlank { null } ?: return null
+        val port = if (u.port > 0) ":${u.port}" else ""
+        return encode("${u.scheme}://${u.host}$port", user, pass)
+    }
+
     fun encode(server: String, user: String, pass: String): String {
         var s = server.trim()
         if (!s.startsWith("http://", true) && !s.startsWith("https://", true)) s = "http://$s"

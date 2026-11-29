@@ -415,6 +415,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var query by mutableStateOf("")
 
     fun addPlaylist(name: String, source: String) = work {
+        // Xtream biçimli M3U adresi: filmler/diziler için Xtream olarak eklemeyi dene, olmazsa M3U olarak devam et
+        val x = com.iptvplayer.app.data.XtreamSource.fromM3uUrl(source)
+        if (x != null) {
+            val ok = runCatching { store.add(name.ifBlank { "IPTV hesabım" }, x) }.getOrNull()
+            if (ok != null) {
+                playlists = store.playlists()
+                message = "\"${ok.name}\" IPTV hesabı olarak eklendi: ${ok.channelCount} içerik (kanallar, filmler ve diziler)."
+                return@work
+            }
+        }
         val p = store.add(name, source)
         playlists = store.playlists()
         message = "\"${p.name}\" eklendi: ${p.channelCount} kanal"
