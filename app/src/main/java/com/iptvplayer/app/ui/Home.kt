@@ -119,7 +119,9 @@ fun App(vm: MainViewModel) {
             // Tanıtım kartı ekrana sığar: barın altında, altındaki sıranın başlığı görünür kalır
             // TV: büyük film ve altındaki ilk sıra (başlık + kartlar) aynı ekrana sığar (sahip isteği 2026-11-30)
             // büyük film + ilk sıra (başlık ~36, kart, kart boşluğu 12, bilgi alanı, aralık 8) = ekranın tamamı
-            val heroH = if (wide) maxHeight - navHeight(true) - ROW_CARD_TV - 58.dp else (maxWidth - 24.dp) / 0.82f
+            // TV: Netflix ölçüsü (1080p'de ~1776 × 840 piksel, ~2,1 : 1, ekranın %78'i); üst bar büyük filmin içinde,
+            // altındaki sıranın üst kısmı görünür, aşağı basınca sıra yukarı kayar (sahip isteği 2026-11-30)
+            val heroH = if (wide) maxHeight * 0.78f else (maxWidth - 24.dp) / 0.82f
             // Kumanda odağı: tanıtım kartının Oynat düğmesi (üst bardan aşağı basınca da buraya gelir)
             val heroFocus = remember { FocusRequester() }
             val heroReady = remember { mutableStateOf(false) }
@@ -435,7 +437,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
                 else -> false
             }
         }, state = listState,
-        contentPadding = PaddingValues(top = navHeight(wide), bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 16.dp)) {
+        contentPadding = PaddingValues(top = if (wide) 10.dp else navHeight(wide), bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 16.dp)) {
         item {
             val hero = heroes.getOrNull(heroIndex)
             if (hero != null) HeroCard(hero, wide, heroH, pad, firstFocus, onFocused = { scope.launch { listState.animateScrollToItem(0) } }, down = if (rowReady.value) rowFocus else FocusRequester.Default,
@@ -548,7 +550,9 @@ private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: Focu
                 error = { Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF3A3A3A), Color(0xFF111111))))) })
         }
         if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.8f), 0.5f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
+        // üstte hafif karartma: büyük filmin içindeki üst bar okunur kalır
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = if (wide) 0.6f else 0f), 0.22f to Color.Transparent,
+            0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
         Column(Modifier.align(Alignment.BottomStart).then(if (wide) Modifier.fillMaxWidth(0.45f) else Modifier.fillMaxWidth())
             .padding(start = if (wide) 32.dp else 16.dp, end = 16.dp, bottom = if (wide) 26.dp else 16.dp)) {
             Text(displayTitle(c), style = (if (wide) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium)
