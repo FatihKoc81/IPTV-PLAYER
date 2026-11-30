@@ -314,6 +314,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var homeSeries by mutableStateOf<List<Channel>>(emptyList()); private set
     var homeMovieChannels by mutableStateOf<List<Channel>>(emptyList()); private set
     var youtubeFilms by mutableStateOf<List<Channel>>(emptyList()); private set
+    /** Türkiye'de ücretsiz izlenebilen filmler (TMDB/JustWatch), platformun kendi sitesinde açılır. */
+    var freeFilms by mutableStateOf<List<Channel>>(emptyList()); private set
     var homeGenres by mutableStateOf<List<Pair<String, List<Channel>>>>(emptyList()); private set
     var recentChannels by mutableStateOf(store.recentChannels()); private set
 
@@ -405,7 +407,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun searchResults(): List<Channel> {
         val q = searchQuery.trim()
         if (q.length < 2) return emptyList()
-        return (youtubeFilms + allFilms + allSeries + homeLive + homeMovieChannels)
+        return (youtubeFilms + freeFilms + allFilms + allSeries + homeLive + homeMovieChannels)
             .filter { it.name.contains(q, true) || it.group.contains(q, true) }.distinctBy { it.url }.take(60)
     }
 
@@ -475,6 +477,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             runCatching {
                 youtubeFilms = withContext(Dispatchers.IO) { com.iptvplayer.app.data.YoutubeSource.load(getApplication()) }
+            }
+            runCatching {
+                freeFilms = withContext(Dispatchers.IO) { com.iptvplayer.app.data.FreeSource.load(getApplication()) }
             }
             runCatching {
                 homeMovieChannels = store.categoryChannels("movies").filterNot { isBroken(it) }

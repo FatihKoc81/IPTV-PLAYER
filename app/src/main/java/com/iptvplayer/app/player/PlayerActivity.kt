@@ -44,6 +44,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.iptvplayer.app.data.ArchiveSource
 import com.iptvplayer.app.data.YoutubeSource
+import com.iptvplayer.app.data.FreeSource
 import com.iptvplayer.app.data.Channel
 import com.iptvplayer.app.data.PlaylistStore
 import kotlin.math.abs
@@ -519,6 +520,13 @@ class PlayerActivity : ComponentActivity() {
             list.getOrNull(index)?.takeIf { YoutubeSource.isYoutube(it.url) }?.let {
                 PlaylistStore(context).addRecentChannel(it)
                 YoutubePlayerActivity.start(context, it); return
+            }
+            // Ücretsiz platform filmleri (Filmzie, JustWatch TV…) yayın hakkı olan platformda açılır
+            list.getOrNull(index)?.takeIf { FreeSource.isFree(it.url) }?.let {
+                PlaylistStore(context).addRecentChannel(it)
+                if (!FreeSource.open(context, it)) android.widget.Toast.makeText(context,
+                    "Bu cihazda tarayıcı yok. Telefondan açın: " + FreeSource.watchPage(it), android.widget.Toast.LENGTH_LONG).show()
+                return
             }
             queue = list
             startIndex = index

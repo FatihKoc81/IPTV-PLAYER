@@ -32,6 +32,13 @@ https://yayin-adresi/playlist.m3u8
 - Türkiye: `https://iptv-org.github.io/iptv/countries/tr.m3u`
 - Tüm kanallar: `https://iptv-org.github.io/iptv/index.m3u`
 
+## Ücretsiz platform filmleri (yasal)
+Ana sayfadaki "Ücretsiz platformlarda…" sıraları, Türkiye'de **yasal olarak ücretsiz** (reklamlı ya da reklamsız)
+izlenebilen ~3.400 filmdir (2.200'den fazlası 2000 sonrası). Veri TMDB'nin "nerede izlenir" bilgisinden (JustWatch) gelir;
+filme dokununca film, yayın hakkı olan platformda (JustWatch TV, Filmzie, Artiflix, FOUND TV, Cultpix…) açılır.
+Uygulama film dosyası barındırmaz. Paketi yenilemek: `python3 tools/build-free-pack.py free.json.gz` ve GitLab'a
+`packages/generic/free-pack/latest/free.json.gz` olarak yükle.
+
 ## Kendin derlemek
 ```
 ./gradlew assembleRelease

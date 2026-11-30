@@ -315,6 +315,18 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
                     onAll = { vm.openAll("YouTube filmleri", vm.youtubeFilms, group = g) }, onOpen = open) }
             }
         }
+        // Türkiye'de ücretsiz platformlarda (Filmzie, JustWatch TV, Artiflix…) yasal olarak izlenen filmler
+        if (kind != Tab.SERIES && vm.freeFilms.isNotEmpty()) {
+            val recent = vm.freeFilms.filter { (it.year ?: 0) >= 2000 }
+            item { ExpandRow("Ücretsiz platformlarda yeni filmler", recent.take(30), wide, pad,
+                onAll = { vm.openAll("Ücretsiz filmler", recent) }, onOpen = open) }
+            vm.freeFilms.groupBy { it.group }.entries.sortedByDescending { it.value.size }.take(8).forEach { (g, list) ->
+                if (list.size >= 10) item(key = "free_$g") { ExpandRow("$g · Ücretsiz platformlar", list.take(30), wide, pad,
+                    onAll = { vm.openAll("Ücretsiz filmler", vm.freeFilms, group = g) }, onOpen = open) }
+            }
+            item(key = "free_note") { Text("Ücretsiz platform verileri: TMDB ve JustWatch. Filmler hak sahibi platformda açılır.",
+                style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(horizontal = pad)) }
+        }
         if (kind == Tab.SERIES && vm.allSeries.size >= 10) item {
             ExpandRow("En çok izlenen 10 dizi", vm.allSeries.take(10), wide, pad, numbered = true,
                 onAll = { vm.openAll("Tüm diziler", vm.allSeries, inTab = Tab.SERIES) }, onOpen = open)
