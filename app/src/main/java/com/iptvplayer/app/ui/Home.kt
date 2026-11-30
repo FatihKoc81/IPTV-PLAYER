@@ -119,7 +119,7 @@ fun App(vm: MainViewModel) {
             // Tanıtım kartı ekrana sığar: barın altında, altındaki sıranın başlığı görünür kalır
             // TV: büyük film ve altındaki ilk sıra (başlık + kartlar) aynı ekrana sığar (sahip isteği 2026-11-30)
             // büyük film + ilk sıra (başlık ~36, kart, kart boşluğu 12, bilgi alanı, aralık 8) = ekranın tamamı
-            val heroH = if (wide) maxHeight - navHeight(true) - ROW_CARD_TV - ROW_INFO_TV - 56.dp else (maxWidth - 24.dp) / 0.82f
+            val heroH = if (wide) maxHeight - navHeight(true) - ROW_CARD_TV - 58.dp else (maxWidth - 24.dp) / 0.82f
             // Kumanda odağı: tanıtım kartının Oynat düğmesi (üst bardan aşağı basınca da buraya gelir)
             val heroFocus = remember { FocusRequester() }
             val heroReady = remember { mutableStateOf(false) }
@@ -245,8 +245,7 @@ val LocalFirstItemFocus = androidx.compose.runtime.staticCompositionLocalOf<Pair
 }
 
 /** TV'de sıra kartlarının yüksekliği ve altındaki bilgi alanı. */
-private val ROW_CARD_TV = 150.dp
-private val ROW_INFO_TV = 50.dp
+private val ROW_CARD_TV = 130.dp
 
 /** Bir sıraya odak gelince o sırayı üst barın hemen altına kaydırır (y: sıranın ekrandaki üst kenarı, piksel). */
 private val LocalRowSnap = androidx.compose.runtime.staticCompositionLocalOf<(Float, Float) -> Unit> { { _, _ -> } }
@@ -531,6 +530,7 @@ private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: Focu
     Box(Modifier.padding(horizontal = pad).fillMaxWidth().height(height).clip(shape).border(1.dp, Color.White.copy(alpha = 0.28f), shape)) {
         androidx.compose.animation.Crossfade(targetState = if (wide) c.backdrop ?: c.logo else c.logo ?: c.backdrop, label = "hero") { img ->
             SubcomposeAsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                alignment = androidx.compose.ui.BiasAlignment(0f, -0.45f),
                 error = { Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF3A3A3A), Color(0xFF111111))))) })
         }
         if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.8f), 0.5f to Color.Transparent)))
@@ -637,10 +637,12 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                         SubcomposeAsyncImage(model = if (expanded) c.backdrop ?: c.logo else c.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                             error = { Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
                                 Text(displayTitle(c), color = Color.White, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 4) } })
-                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.9f))))
-                        Text(displayTitle(c), color = Color.White, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            style = if (expanded) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
+                        if (expanded || !wide) {
+                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.9f))))
+                            Text(displayTitle(c), color = Color.White, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                style = if (expanded) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
+                        }
                         // Sıra numarası: kartın sağ üst köşesinde küçük rozet
                         if (numbered) Text("${i + 1}", color = Color.White, fontWeight = FontWeight.Black,
                             style = MaterialTheme.typography.labelLarge,
@@ -653,12 +655,7 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
         }
         val f = shown.getOrNull(focused)
         // TV: seçilen kartın bilgisi sabit yükseklikli alanda (odak gelince sıra büyüyüp sayfayı kaydırmaz)
-        if (wide) Column(Modifier.height(ROW_INFO_TV).padding(horizontal = pad).widthIn(max = 720.dp)) {
-            if (f != null) {
-                Text(metaLine(f), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                cleanDescription(f.description)?.let { Text(it, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            }
-        }
+        // TV: seçilen kartın altında ayrıca bilgi yok (kartlar ekranın altına yakın durur; bilgi detay ekranında)
     }
 }
 
