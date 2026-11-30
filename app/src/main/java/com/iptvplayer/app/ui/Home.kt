@@ -69,6 +69,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -121,7 +127,8 @@ fun App(vm: MainViewModel) {
             // büyük film + ilk sıra (başlık ~36, kart, kart boşluğu 12, bilgi alanı, aralık 8) = ekranın tamamı
             // TV: Netflix ölçüsü (1080p'de ~1776 × 840 piksel, ~2,1 : 1, ekranın %78'i); üst bar büyük filmin içinde,
             // altındaki sıranın üst kısmı görünür, aşağı basınca sıra yukarı kayar (sahip isteği 2026-11-30)
-            val heroH = if (wide) maxHeight * 0.78f else (maxWidth - 24.dp) / 0.82f
+            // TV: büyük film ekranın üst %66'sı (üst bar içinde), altında "En yüksek puanlı" sırası tam görünür
+            val heroH = if (wide) maxHeight * 0.66f else (maxWidth - 24.dp) / 0.82f
             // Kumanda odağı: tanıtım kartının Oynat düğmesi (üst bardan aşağı basınca da buraya gelir)
             val heroFocus = remember { FocusRequester() }
             val heroReady = remember { mutableStateOf(false) }
@@ -260,7 +267,7 @@ val LocalFirstItemFocus = androidx.compose.runtime.staticCompositionLocalOf<Pair
 }
 
 /** TV'de sıra kartlarının yüksekliği ve altındaki bilgi alanı. */
-private val ROW_CARD_TV = 130.dp
+private val ROW_CARD_TV = 124.dp
 
 /** Bir sıraya odak gelince o sırayı üst barın hemen altına kaydırır (y: sıranın ekrandaki üst kenarı, piksel). */
 private val LocalRowSnap = androidx.compose.runtime.staticCompositionLocalOf<(Float, Float) -> Unit> { { _, _ -> } }
@@ -269,6 +276,7 @@ private val LocalRowSnap = androidx.compose.runtime.staticCompositionLocalOf<(Fl
 
 @Composable
 private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onHelp: () -> Unit, down: FocusRequester) {
+    if (wide) { TvNav(vm, onSettings, onHelp, down); return }
     Row(
         Modifier.fillMaxWidth().onFocusChanged { TvFocus.navFocused = it.hasFocus }.focusProperties { this.down = down }
             .padding(horizontal = if (wide) 36.dp else 10.dp, vertical = if (wide) 14.dp else 8.dp),
@@ -319,6 +327,69 @@ private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onH
     }
 }
 
+/** Sekme simgeleri (TV üst barı). */
+private fun tabIcon(t: Tab) = when (t) {
+    Tab.HOME -> Icons.Rounded.Home
+    Tab.FILMS -> Icons.Rounded.Movie
+    Tab.SERIES -> Icons.Rounded.Tv
+    Tab.LIVE -> Icons.Rounded.LiveTv
+    Tab.CATEGORIES -> Icons.Rounded.GridView
+    Tab.LISTS -> Icons.Rounded.Bookmark
+}
+
+/**
+ * TV üst barı (sahibin tasarımı 2026-11-30): solda çerçeveli logo, ayraç, simgeli sekmeler tek kapsülde (seçili sekme kırmızı),
+ * sağda yuvarlak köşeli kare düğmeler: arama, sesli arama, ayarlar.
+ */
+@Composable
+private fun TvNav(vm: MainViewModel, onSettings: () -> Unit, onHelp: () -> Unit, down: FocusRequester) {
+    val navDown = Modifier.focusProperties { this.down = down }
+    Row(
+        Modifier.fillMaxWidth().onFocusChanged { TvFocus.navFocused = it.hasFocus }.then(navDown)
+            .padding(horizontal = 36.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LogoMenu(vm, true, onSettings, onHelp)
+        Spacer(Modifier.width(14.dp))
+        Box(Modifier.width(1.dp).height(34.dp).background(Color.White.copy(alpha = 0.3f)))
+        Spacer(Modifier.width(14.dp))
+        val pill = RoundedCornerShape(26.dp)
+        Row(
+            Modifier.clip(pill).border(1.dp, Color.White.copy(alpha = 0.28f), pill).background(Color.Black.copy(alpha = 0.4f)).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NAV_TABS.filter { it != Tab.LISTS }.forEach { t ->
+                val sel = vm.tab == t
+                Row(
+                    navDown.tvCard(outline = false, shape = pill) { vm.selectTab(t) }
+                        .background(if (sel) Accent1 else Color.Transparent).padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(tabIcon(t), null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(t.label, color = Color.White, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        @Composable
+        fun square(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+            val sq = RoundedCornerShape(12.dp)
+            Box(navDown.size(42.dp).tvCard(outline = false, shape = sq, onClick = onClick)
+                .border(1.dp, Color.White.copy(alpha = 0.45f), sq).background(Color.Black.copy(alpha = 0.4f)),
+                contentAlignment = Alignment.Center) { Icon(icon, label, tint = Color.White) }
+        }
+        square(Icons.Rounded.Search, "Ara") { vm.searchOpen = true }
+        Spacer(Modifier.width(10.dp))
+        square(Icons.Rounded.Mic, "Sesli ara") { vm.startVoiceSearch() }
+        Spacer(Modifier.width(10.dp))
+        square(Icons.Rounded.Bookmark, "Listem") { vm.selectTab(Tab.LISTS) }
+        Spacer(Modifier.width(10.dp))
+        square(Icons.Rounded.Person, "Ayarlar") { vm.settingsOpen = true; vm.settingsPage = null }
+    }
+}
+
 /** Üstteki sekmeler (sahip isteği 2026-11-30): Ana Sayfa, Filmler, Diziler, Canlı TV, Kategoriler, Listem. */
 private val NAV_TABS = listOf(Tab.HOME, Tab.FILMS, Tab.SERIES, Tab.LIVE, Tab.CATEGORIES, Tab.LISTS)
 
@@ -329,7 +400,9 @@ private fun LogoMenu(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, o
     var add by remember { mutableStateOf<Boolean?>(null) } // true = Xtream, false = M3U
     Box {
         Row(
-            Modifier.tvCard(outline = false, shape = RoundedCornerShape(14.dp)) { open = true }.padding(3.dp),
+            Modifier.tvCard(outline = false, shape = RoundedCornerShape(14.dp)) { open = true }
+                .then(if (wide) Modifier.border(1.5.dp, Accent1.copy(alpha = 0.8f), RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.4f)) else Modifier)
+                .padding(3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Logo(if (wide) 38 else 32)
@@ -445,11 +518,12 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
                 else -> false
             }
         }, state = listState,
-        contentPadding = PaddingValues(top = if (wide) 10.dp else navHeight(wide), bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 16.dp)) {
+        contentPadding = PaddingValues(top = if (wide) 0.dp else navHeight(wide), bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 16.dp)) {
         item {
             val hero = heroes.getOrNull(heroIndex)
             if (hero != null) HeroCard(hero, wide, heroH, pad, firstFocus, onFocused = { f -> heroHasFocus.value = f; if (f) scrollTop() }, down = if (rowReady.value) rowFocus else FocusRequester.Default,
                 onReady = { heroReady.value = it }, dots = heroes.size to heroIndex,
+                inList = vm.inMyList(hero), onList = { vm.toggleMyList(hero) },
                 onPlay = { if (hero.isSeries) open(hero) else PlayerActivity.start(context, listOf(hero), 0, dub = vm.shouldAutoDub(hero)) },
                 onInfo = { open(hero) })
             else Box(Modifier.padding(horizontal = pad).fillMaxWidth().height(heroH).clip(RoundedCornerShape(16.dp)).background(SurfaceColor), contentAlignment = Alignment.Center) {
@@ -551,45 +625,69 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
 /** Büyük, yuvarlak köşeli tanıtım kartı. */
 @Composable
 private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: FocusRequester, onFocused: (Boolean) -> Unit, down: FocusRequester, onReady: (Boolean) -> Unit,
-                     dots: Pair<Int, Int>, onPlay: () -> Unit, onInfo: () -> Unit) {
+                     dots: Pair<Int, Int>, inList: Boolean = false, onList: () -> Unit = {}, onPlay: () -> Unit, onInfo: () -> Unit) {
     androidx.compose.runtime.DisposableEffect(Unit) { onReady(true); onDispose { onReady(false) } }
-    // Barın altında, yuvarlatılmış ince çerçeveli kart; resim kartı doldurur, yazılar ve düğmeler sol altta (sahip isteği 2026-11-30)
+    // TV (sahibin tasarımı 2026-11-30): tam genişlik, üst bar resmin içinde; solda "ÖNE ÇIKAN", büyük ad, bilgi satırı,
+    // kırmızı Oynat + Detaylar + Listeme Ekle; altta sayfa noktaları. Telefonda yuvarlak köşeli kart.
     val shape = RoundedCornerShape(16.dp)
-    Box(Modifier.padding(horizontal = pad).fillMaxWidth().height(height).clip(shape).border(1.dp, Color.White.copy(alpha = 0.28f), shape)) {
+    Box(if (wide) Modifier.fillMaxWidth().height(height)
+        else Modifier.padding(horizontal = pad).fillMaxWidth().height(height).clip(shape).border(1.dp, Color.White.copy(alpha = 0.28f), shape)) {
         androidx.compose.animation.Crossfade(targetState = if (wide) c.backdrop ?: c.logo else c.logo ?: c.backdrop, label = "hero") { img ->
             SubcomposeAsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                alignment = androidx.compose.ui.BiasAlignment(0f, -0.45f),
+                alignment = androidx.compose.ui.BiasAlignment(0.3f, -0.4f),
                 error = { Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF3A3A3A), Color(0xFF111111))))) })
         }
-        if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.8f), 0.5f to Color.Transparent)))
-        // üstte hafif karartma: büyük filmin içindeki üst bar okunur kalır
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = if (wide) 0.6f else 0f), 0.22f to Color.Transparent,
-            0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
-        Column(Modifier.align(Alignment.BottomStart).then(if (wide) Modifier.fillMaxWidth(0.45f) else Modifier.fillMaxWidth())
-            .padding(start = if (wide) 32.dp else 16.dp, end = 16.dp, bottom = if (wide) 26.dp else 16.dp)) {
-            Text(displayTitle(c), style = (if (wide) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium)
+        if (wide) {
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Background.copy(alpha = 0.92f), 0.3f to Background.copy(alpha = 0.55f), 0.6f to Color.Transparent)))
+            // solda kırmızı ışıltı
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Accent1.copy(alpha = 0.28f), 0.12f to Color.Transparent)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.2f to Color.Transparent, 0.62f to Color.Transparent, 1f to Background)))
+        } else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
+        Column(Modifier.align(Alignment.BottomStart).then(if (wide) Modifier.fillMaxWidth(0.62f) else Modifier.fillMaxWidth())
+            .padding(start = if (wide) 56.dp else 16.dp, end = 16.dp, bottom = if (wide) 34.dp else 16.dp)) {
+            if (wide) {
+                Text("👑  ÖNE ÇIKAN", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, letterSpacing = 1.sp)
+                Spacer(Modifier.height(4.dp))
+            }
+            Text(displayTitle(c), style = (if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium)
                 .copy(fontWeight = FontWeight.Black), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(8.dp))
-            Text(metaLine(c), style = MaterialTheme.typography.bodyMedium, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            cleanDescription(c.description)?.let {
+            Spacer(Modifier.height(6.dp))
+            val dur = c.runtime?.let { m -> if (m >= 60) "${m / 60} sa ${m % 60} dk" else "$m dk" }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (wide) listOfNotNull((c.genres.firstOrNull() ?: c.group).takeIf { it.isNotBlank() }?.let(::genreLabel), c.year?.toString(),
+                        c.seasons?.let { "$it sezon" } ?: dur, c.age, c.score?.let { "★ %.1f".format(it) }).joinToString("  •  ") else metaLine(c),
+                    style = MaterialTheme.typography.bodyMedium, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            if (!wide) cleanDescription(c.description)?.let {
                 Spacer(Modifier.height(6.dp))
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.focusProperties { this.down = down }.onFocusChanged { onFocused(it.hasFocus) }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.height(if (wide) 16.dp else 10.dp))
+            Row(Modifier.focusProperties { this.down = down }.onFocusChanged { onFocused(it.hasFocus) }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = onPlay, modifier = Modifier.focusRequester(focus), shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.95f), contentColor = Color.Black)) {
-                    Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Oynat", fontWeight = FontWeight.Bold)
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent1, contentColor = Color.White)) {
+                    Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Oynat", fontWeight = FontWeight.Bold)
                 }
                 Button(onClick = onInfo, shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.3f), contentColor = Color.White)) {
-                    Text("Daha Fazla Bilgi", fontWeight = FontWeight.SemiBold)
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.16f), contentColor = Color.White)) {
+                    Icon(Icons.Rounded.Info, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("Detaylar", fontWeight = FontWeight.SemiBold)
+                }
+                if (wide) Button(onClick = onList, shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.16f), contentColor = Color.White)) {
+                    Icon(if (inList) Icons.Rounded.Check else Icons.Rounded.Add, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp))
+                    Text(if (inList) "Listemde" else "Listeme Ekle", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
             }
         }
-        Row(Modifier.align(Alignment.BottomEnd).padding(if (wide) 20.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (wide && dots.first > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            repeat(dots.first) { k ->
+                Box(Modifier.width(if (k == dots.second) 22.dp else 8.dp).height(8.dp).clip(CircleShape)
+                    .background(if (k == dots.second) Accent1 else Color.White.copy(alpha = 0.6f)))
+            }
+        }
+        if (!wide) Row(Modifier.align(Alignment.TopEnd).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (Lang.isForeign(c.language) && !com.iptvplayer.app.data.FreeSource.isFree(c.url)) Badge("🎙 Türkçe dublaj")
-            if (dots.second == 0) Badge("🔥 En çok izlenen")
         }
     }
 }
@@ -639,11 +737,13 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
     Column(Modifier.onGloballyPositioned { rowTop = it.positionInRoot().y; rowH = it.size.height.toFloat() }
         .onFocusChanged { if (it.hasFocus) snapRow(rowTop, rowH) }) {
         Row(Modifier.fillMaxWidth().padding(start = pad, end = pad / 2), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White,
-                modifier = Modifier.weight(1f).padding(vertical = 4.dp))
-            if (onAll != null) Text("Tümü ›", color = Color.White, fontWeight = FontWeight.SemiBold,
+            Text(if (numbered && wide) "🔥 $title" else title, style = if (wide) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
+            // TV: kırmızı çerçeveli "Tümünü Gör ›"
+            if (onAll != null) Text(if (wide) "Tümünü Gör  ›" else "Tümü ›", color = Color.White, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.focusRequester(allFocus).tvCard(outline = false, shape = CircleShape, onClick = onAll)
-                    .background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 6.dp))
+                    .then(if (wide) Modifier.border(1.5.dp, Accent1, CircleShape).background(Color.Black.copy(alpha = 0.3f)) else Modifier.background(Color.White.copy(alpha = 0.12f)))
+                    .padding(horizontal = 16.dp, vertical = 6.dp))
         }
         // Seçilen kart sıranın başına kayar ve genişler, diğerleri dar kalır (sahip isteği 2026-11-30)
         LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = pad, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -651,9 +751,10 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
             itemsIndexed(shown) { i, c ->
                 if (i == 0 && firstReady != null) androidx.compose.runtime.DisposableEffect(Unit) { firstReady.value = true; onDispose { firstReady.value = false } }
                 val expanded = wide && focused == i
-                val poster = h * 2 / 3
-                val strip = if (numbered) poster / 2 else 0.dp
-                val w by animateDpAsState((if (expanded) h * 16 / 9 else poster) + strip, label = "w")
+                // TV: kartlar yuvarlak köşeli, ince çerçeveli; seçilen kart genişler (sahibin tasarımı 2026-11-30)
+                val poster = if (wide) h * 0.8f else h * 2 / 3
+                val w by animateDpAsState(if (expanded) h * 16 / 9 else poster, label = "w")
+                val cardShape = RoundedCornerShape(if (wide) 12.dp else 6.dp)
                 Row(verticalAlignment = Alignment.Bottom) {
                     Box(
                         Modifier.width(w).height(h)
@@ -663,17 +764,11 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                             }
                             .then(if (onAll != null && i == shown.lastIndex) Modifier.focusProperties { right = allFocus } else Modifier)
                             .then(if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier)
-                            .tvCard(outline = false, shape = RoundedCornerShape(6.dp)) { onOpen(c) }
+                            .tvCard(outline = false, shape = cardShape) { onOpen(c) }
+                            .then(if (wide) Modifier.border(1.dp, Color.White.copy(alpha = 0.3f), cardShape) else Modifier)
                             .background(SurfaceColor)
                     ) {
-                        if (numbered) Column(
-                            Modifier.width(strip).fillMaxHeight().background(Brush.verticalGradient(listOf(Accent1, Accent2))),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text("TOP", color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                            Text("1000", color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                        }
-                        Box(Modifier.padding(start = strip).fillMaxSize()) {
+                        Box(Modifier.fillMaxSize()) {
                         SubcomposeAsyncImage(model = if (expanded) c.backdrop ?: c.logo else c.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                             error = { Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
                                 Text(displayTitle(c), color = Color.White, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 4) } })
@@ -683,11 +778,12 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                                 style = if (expanded) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
                         }
-                        // Sıra numarası: kartın sağ üst köşesinde küçük rozet
+                        // Sıra numarası: sol üst köşede kırmızı sekme
                         if (numbered) Text("${i + 1}", color = Color.White, fontWeight = FontWeight.Black,
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(6.dp))
-                                .background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 7.dp, vertical = 2.dp))
+                            style = if (wide) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.align(Alignment.TopStart)
+                                .clip(RoundedCornerShape(topStart = if (wide) 12.dp else 6.dp, bottomEnd = 10.dp))
+                                .background(Accent1).padding(horizontal = 9.dp, vertical = 2.dp))
                         else if (Lang.isForeign(c.language) && !com.iptvplayer.app.data.FreeSource.isFree(c.url)) Text("🎙", modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
                         }
                     }
