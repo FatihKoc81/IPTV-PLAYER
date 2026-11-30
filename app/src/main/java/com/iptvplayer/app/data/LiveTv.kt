@@ -49,10 +49,40 @@ object LiveTv {
 
     fun playlistUrl(code: String) = "https://iptv-org.github.io/iptv/countries/${code.lowercase()}.m3u"
 
-    /** Ülkenin kanalları: kategoriler Türkçeleştirilir, aynı kanalın yayınları birleştirilir. */
+    /**
+     * Türkiye kanallarının izlenme sırası (en çok izlenenden aza). Kaynak: TİAK reyting ölçümlerinin 2024-2025
+     * ortalamalarına göre elle hazırlanmış yaklaşık sıra; canlı ölçüm değildir, güncellemek için listeyi düzenle.
+     * Listede olmayan kanallar bunlardan sonra, kategori ve ada göre gelir.
+     */
+    val TR_RANK = listOf(
+        "ATV", "Show TV", "Kanal D", "Star TV", "NOW", "TV8", "TRT 1", "Kanal 7", "Beyaz TV", "360",
+        "Halk TV SD", "Sozcu TV", "A Haber", "CNN Turk", "Haberturk TV", "NTV", "TRT Haber", "Haber Global", "TGRT Haber", "24 TV",
+        "Ulke TV", "TVNET", "Tele 1", "Bloomberg HT", "A Spor SD", "TRT Spor", "beIN Sports 1 Turk", "S Sport 2", "HTSpor TV", "TRT Cocuk",
+        "Minika Cocuk", "Minika Go", "Cartoon Network", "Disney Jr.", "A2TV", "TRT 2", "TRT Belgesel", "Euro D", "Show Turk", "ATV Avrupa",
+        "Kanal 7 Avrupa", "TRT Turk", "TRT Muzik", "TRT Genc", "TRT Avaz", "TRT 3", "TRT Kurdi", "TRT Spor Yildiz", "Diyanet TV", "TRT Diyanet Cocuk",
+        "CNBC-e", "Ekoturk", "GZT", "Flash Haber TV", "TurkHaber TV", "Kral Pop TV", "PowerTurk TV", "Power TV", "Dream Turk", "Number 1 TV",
+        "FB TV", "TJK TV", "Cine 1", "MovieSmart Turk", "BBC First Turkiye", "BBC Earth Turkiye", "National Geographic Wild", "Viasat History", "Eurosport 1 Turkiye", "Eurosport 2 Turkiye",
+        "FX", "BabyTV Turkiye", "Spacetoon Turkey", "TGRT Belgesel", "TBMM TV", "Semerkand TV", "Lalegul TV", "Kanal Hayat", "Meltem TV", "Benguturk TV",
+        "Bir TV", "Tivi 6", "Tempo TV", "Kanal 12", "TV 1", "Kocaeli TV", "KRT", "Ilke TV", "Kayi TV", "Bi Kanal",
+        "TRT EBA", "TRT EBA Ilkokul", "TRT EBA Lise", "PowerTurk Taptaze", "PowerTurk Slow", "PowerTurk Akustik", "Power Love", "Power Dance", "Number 1 Damar", "Number 1 Ask",
+        "Number 1 Dance", "KN Music TV", "Med Muzik", "Finans Turk TV", "DHA",
+    )
+
+    /** "ATV (Turkiye) (1080p) [Geo-blocked]" -> "atv" */
+    fun rankKey(name: String): String = name.replace(Regex("\\(.*?\\)|\\[.*?]"), " ")
+        .lowercase(java.util.Locale.forLanguageTag("tr"))
+        .replace('ı', 'i').replace('ş', 's').replace('ğ', 'g').replace('ü', 'u').replace('ö', 'o').replace('ç', 'c')
+        .filter { it.isLetterOrDigit() }
+
+    private val trRank: Map<String, Int> by lazy { TR_RANK.withIndex().associate { rankKey(it.value) to it.index } }
+
+    /** Kanalın izlenme sırası (bilinmiyorsa null). */
+    fun rank(c: Channel): Int? = trRank[rankKey(c.name)]
+
+    /** Ülkenin kanalları: kategoriler Türkçeleştirilir, aynı kanalın yayınları birleştirilir; en çok izlenenler önde. */
     fun channels(m3u: String): List<Channel> =
         M3uParser.mergeDuplicates(M3uParser.parse(m3u).map { it.copy(group = categoryTr(it.group)) })
-            .sortedWith(compareBy({ it.group == "Diğer" }, { it.name.lowercase() }))
+            .sortedWith(compareBy({ rank(it) ?: Int.MAX_VALUE }, { it.group == "Diğer" }, { it.name.lowercase() }))
 
     /** Tüm ülkeler (iptv-org API); popülerler başta. */
     fun countries(): List<Country> {
