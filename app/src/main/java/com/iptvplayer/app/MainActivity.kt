@@ -35,6 +35,9 @@ class MainActivity : ComponentActivity() {
         }
         // Kumanda (2026-11-30): ekranda hiçbir şey seçili değilken ok/OK tuşu boşa gitmesin;
         // aşağı ok ilk sıranın ilk filmine, diğerleri büyük filmin Oynat düğmesine götürür
+        // Üst bardan aşağı ok: her zaman büyük filme (ana sayfa) ya da ilk kanala (Canlı TV) iner
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN &&
+            com.iptvplayer.app.ui.TvFocus.navFocused && vm.details == null && !vm.searchOpen && com.iptvplayer.app.ui.TvFocus.navDown()) return true
         if (event.action == android.view.KeyEvent.ACTION_DOWN && !com.iptvplayer.app.ui.TvFocus.anyFocus) {
             val down = event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
             val nav = down || event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP || event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT ||

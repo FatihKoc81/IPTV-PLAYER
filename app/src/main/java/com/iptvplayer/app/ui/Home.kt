@@ -228,6 +228,19 @@ object TvFocus {
     var fallback: FocusRequester? = null
     var fallbackReady: () -> Boolean = { false }
 
+    /** Seçici üst bardayken (MainActivity aşağı oku buradan yönlendirir). */
+    @Volatile var navFocused = false
+
+    /** Üst bardan aşağı: ana sayfada büyük film, Canlı TV vb. ızgarada ilk öğe. */
+    fun navDown(): Boolean {
+        val target = when {
+            hero != null -> hero
+            fallbackReady() -> fallback
+            else -> null
+        } ?: return false
+        return runCatching { target.requestFocus(); true }.getOrDefault(false)
+    }
+
     fun recover(down: Boolean): Boolean {
         val target = when {
             down && firstRowReady() -> firstRow
@@ -255,7 +268,7 @@ private val LocalRowSnap = androidx.compose.runtime.staticCompositionLocalOf<(Fl
 @Composable
 private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onHelp: () -> Unit, down: FocusRequester) {
     Row(
-        Modifier.fillMaxWidth().focusProperties { this.down = down }
+        Modifier.fillMaxWidth().onFocusChanged { TvFocus.navFocused = it.hasFocus }.focusProperties { this.down = down }
             .padding(horizontal = if (wide) 36.dp else 10.dp, vertical = if (wide) 14.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

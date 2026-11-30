@@ -533,19 +533,17 @@ private fun ChannelGrid(list: List<Channel>, vm: MainViewModel, play: (Int) -> U
                 // Üst bardan aşağı basınca seçici ilk kanala gelir (sahip isteği 2026-11-30)
                 val first = LocalFirstItemFocus.current
                 androidx.compose.runtime.DisposableEffect(Unit) { first.second.value = true; onDispose { first.second.value = false } }
-                Box(Modifier.focusRequester(first.first)) {
-                    ChannelCard(c, c.url in vm.favorites, onClick = { play(i) }, onLongClick = { menu(i) })
-                }
+                ChannelCard(c, c.url in vm.favorites, onClick = { play(i) }, onLongClick = { menu(i) }, modifier = Modifier.focusRequester(first.first))
             } else ChannelCard(c, c.url in vm.favorites, onClick = { play(i) }, onLongClick = { menu(i) })
         }
     }
 }
 
 @Composable
-internal fun ChannelCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    if (c.isVod) { PosterCard(c, favorite, onClick, onLongClick); return }
+internal fun ChannelCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
+    if (c.isVod) { PosterCard(c, favorite, onClick, onLongClick, modifier = modifier); return }
     Column(
-        Modifier
+        modifier
             .tvCard(onLongClick = onLongClick, onClick = onClick)
             .background(MaterialTheme.colorScheme.surface),
     ) {
@@ -753,9 +751,9 @@ private fun CountryPicker(countries: List<com.iptvplayer.app.data.Country>, onDi
 
 /** Film/dizi afişi: dil rozeti (Türkçe değilse), yıl, puan, izlenme. */
 @Composable
-internal fun PosterCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, showTitle: Boolean = true) {
+internal fun PosterCard(c: Channel, favorite: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, showTitle: Boolean = true, modifier: Modifier = Modifier) {
     Box(
-        Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+        modifier.fillMaxWidth().aspectRatio(2f / 3f)
             .tvCard(outline = false, shape = RoundedCornerShape(6.dp), onLongClick = onLongClick, onClick = onClick)
             .background(Brush.verticalGradient(listOf(Color(0xFF2A2A2A), Color(0xFF141414))))
     ) {
