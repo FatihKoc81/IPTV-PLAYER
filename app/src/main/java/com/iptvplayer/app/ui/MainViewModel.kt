@@ -323,6 +323,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var youtubeFilms by mutableStateOf<List<Channel>>(emptyList()); private set
     /** Türkiye'de ücretsiz izlenebilen filmler (TMDB/JustWatch), platformun kendi sitesinde açılır. */
     var freeFilms by mutableStateOf<List<Channel>>(emptyList()); private set
+    /** Türkiye'de ücretsiz izlenebilen diziler (puhutv, JustWatch TV, Crunchyroll, Shahid…). */
+    var freeSeries by mutableStateOf<List<Channel>>(emptyList()); private set
     var homeGenres by mutableStateOf<List<Pair<String, List<Channel>>>>(emptyList()); private set
     var recentChannels by mutableStateOf(store.recentChannels()); private set
 
@@ -380,6 +382,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 allFilms = withContext(Dispatchers.IO) { com.iptvplayer.app.data.FreeSource.load(getApplication()) }
                 freeFilms = allFilms
                 topFilms = topRated(allFilms)
+                freeSeries = withContext(Dispatchers.IO) { com.iptvplayer.app.data.FreeSource.loadSeries(getApplication()) }
                 allSeries = catalog(ArchiveSource.SOURCE_SERIES, "Diziler")
                 homeFilms = allFilms.take(30)
                 homeGenres = allFilms.groupBy { it.group }.entries.sortedByDescending { it.value.size }.map { it.key to it.value.take(25) }
@@ -421,7 +424,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun searchResults(): List<Channel> {
         val q = searchQuery.trim()
         if (q.length < 2) return emptyList()
-        return (youtubeFilms + freeFilms + allFilms + allSeries + homeLive + homeMovieChannels)
+        return (freeSeries + youtubeFilms + freeFilms + allFilms + allSeries + homeLive + homeMovieChannels)
             .filter { it.name.contains(q, true) || it.group.contains(q, true) }.distinctBy { it.url }.take(60)
     }
 

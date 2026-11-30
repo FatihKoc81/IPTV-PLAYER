@@ -23,4 +23,15 @@ class FreeSourceTest {
         assertTrue(c.description!!.startsWith("Ücretsiz izle: FOUND TV (reklamlı), Filmzie"))
         assertEquals("https://www.themoviedb.org/movie/12345/watch?locale=TR", FreeSource.watchPage(c))
     }
+
+    @Test
+    fun parsesSeriesPack() {
+        val s = FreeSource.parse("""{"items":[{"id":777,"t":"Uzak Şehir","y":2024,"v":7.2,"n":40,"l":"tr","g":["Dram"],"w":{"puhutv":"ads"}}]}""",
+            FreeSource.TV_SCHEME).single()
+        assertEquals("free-tv://777", s.url)
+        assertEquals("show", s.kind)
+        assertTrue(s.isVod && FreeSource.isFree(s.url))
+        assertTrue(s.description!!.startsWith("Ücretsiz izle: puhutv (reklamlı)"))
+        assertEquals("https://www.themoviedb.org/tv/777/watch?locale=TR", FreeSource.watchPage(s))
+    }
 }

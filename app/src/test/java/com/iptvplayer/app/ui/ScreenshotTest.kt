@@ -74,6 +74,13 @@ abstract class ScreenshotBase {
         java.util.zip.GZIPOutputStream(File(ctx.filesDir, "free.json.gz").outputStream()).use {
             it.write(JSONObject().put("items", items).toString().toByteArray())
         }
+        val shows = JSONArray()
+        for (i in 1..12) shows.put(JSONObject().put("id", 2000 + i).put("t", "Ücretsiz Dizi $i").put("y", 2016 + i % 8)
+            .put("d", "İstanbul'da geçen bir aile dizisi.").put("v", 7.5).put("n", 300).put("l", if (i % 2 == 0) "tr" else "ja")
+            .put("g", JSONArray().put(if (i % 2 == 0) "Dram" else "Animasyon")).put("w", JSONObject().put("puhutv", "ads")))
+        java.util.zip.GZIPOutputStream(File(ctx.filesDir, "free-tv.json.gz").outputStream()).use {
+            it.write(JSONObject().put("items", shows).toString().toByteArray())
+        }
         File(ctx.filesDir, "playlists/f1.m3u").writeText(films)
         File(ctx.filesDir, "playlists/s1.m3u").writeText(series)
         val arr = JSONArray()

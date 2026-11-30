@@ -27,7 +27,7 @@ data class Channel(
     val originalName: String? = null,
 ) {
     val isSeries: Boolean get() = url.startsWith("archive-series://") || url.startsWith("xtream-series://")
-    val isVod: Boolean get() = kind == "movie" || isSeries || url.startsWith("archive://") || url.startsWith("youtube://") || url.startsWith("free://")
+    val isVod: Boolean get() = kind == "movie" || isSeries || url.startsWith("archive://") || url.startsWith("youtube://") || url.startsWith("free://") || url.startsWith("free-tv://")
     val allUrls: List<String> get() = listOf(url) + alternatives
 }
 

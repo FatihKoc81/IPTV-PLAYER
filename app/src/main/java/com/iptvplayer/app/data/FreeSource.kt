@@ -16,20 +16,29 @@ import java.util.zip.GZIPInputStream
  */
 object FreeSource {
     const val SCHEME = "free://"
-    const val URL = "https://raw.githubusercontent.com/FatihKoc81/IPTV-Player/main/paketler/free.json.gz"
+    /** Diziler (puhutv, JustWatch TV, Crunchyroll, Shahid…): ayrı paket, ayrı adres biçimi. */
+    const val TV_SCHEME = "free-tv://"
+    private const val BASE = "https://raw.githubusercontent.com/FatihKoc81/IPTV-Player/main/paketler/"
+    const val URL = BASE + "free.json.gz"
+    const val TV_URL = BASE + "free-tv.json.gz"
 
-    fun isFree(url: String) = url.startsWith(SCHEME)
+    fun isFree(url: String) = url.startsWith(SCHEME) || url.startsWith(TV_SCHEME)
 
-    /** Paketi (günde bir yenileyerek) yükler; yoksa boş liste. */
-    fun load(context: Context): List<Channel> {
-        val f = File(context.filesDir, "free.json.gz")
-        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 86400_000L) runCatching { download(f) }
-        return runCatching { parse(GZIPInputStream(f.inputStream()).use { it.readBytes().toString(Charsets.UTF_8) }) }
+    /** Film paketini (günde bir yenileyerek) yükler; yoksa boş liste. */
+    fun load(context: Context): List<Channel> = loadPack(context, URL, "free.json.gz", SCHEME)
+
+    /** Dizi paketini yükler; yoksa boş liste. */
+    fun loadSeries(context: Context): List<Channel> = loadPack(context, TV_URL, "free-tv.json.gz", TV_SCHEME)
+
+    private fun loadPack(context: Context, url: String, name: String, scheme: String): List<Channel> {
+        val f = File(context.filesDir, name)
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 86400_000L) runCatching { download(url, f) }
+        return runCatching { parse(GZIPInputStream(f.inputStream()).use { it.readBytes().toString(Charsets.UTF_8) }, scheme) }
             .getOrDefault(emptyList())
     }
 
-    private fun download(dest: File) {
-        var url = URL
+    private fun download(from: String, dest: File) {
+        var url = from
         repeat(5) {
             val c = java.net.URL(url).openConnection() as HttpURLConnection
             c.instanceFollowRedirects = false
@@ -46,7 +55,7 @@ object FreeSource {
         }
     }
 
-    fun parse(json: String): List<Channel> {
+    fun parse(json: String, scheme: String = SCHEME): List<Channel> {
         val root = JSONObject(json)
         val img = root.optString("img", "https://image.tmdb.org/t/p/")
         val items = root.getJSONArray("items")
@@ -60,7 +69,7 @@ object FreeSource {
             fun path(k: String) = o.optString(k).takeIf { it.isNotBlank() && it != "null" }
             Channel(
                 name = o.optString("t").ifBlank { "Film" },
-                url = SCHEME + o.getLong("id"),
+                url = scheme + o.getLong("id"),
                 logo = path("p")?.let { img + "w342" + it },
                 backdrop = path("b")?.let { img + "w1280" + it },
                 group = genres.firstOrNull() ?: "Diğer",
@@ -73,13 +82,14 @@ object FreeSource {
                     if (where.isNotBlank()) "Ücretsiz izle: $where" else null,
                     path("d"),
                 ).joinToString("\n").ifBlank { null },
-                kind = "movie",
+                kind = if (scheme == TV_SCHEME) "show" else "movie",
             )
         }
     }
 
     /** Filmin TMDB "nerede izlenir" sayfası: platform düğmeleri doğrudan filme götürür. */
-    fun watchPage(c: Channel) = "https://www.themoviedb.org/movie/${c.url.removePrefix(SCHEME)}/watch?locale=TR"
+    fun watchPage(c: Channel) = if (c.url.startsWith(TV_SCHEME)) "https://www.themoviedb.org/tv/${c.url.removePrefix(TV_SCHEME)}/watch?locale=TR"
+        else "https://www.themoviedb.org/movie/${c.url.removePrefix(SCHEME)}/watch?locale=TR"
 
     /** Filmi yayın hakkı olan platformda açar (tarayıcı/uygulama seçimi sistemde). */
     fun open(context: Context, c: Channel): Boolean = try {

@@ -5,18 +5,22 @@ Kaynak: TMDB "nerede izlenir" verisi (JustWatch sağlar). Her film için Türkç
 türler ve hangi platformda ücretsiz olduğu kaydedilir. Filmler o platformun kendi sitesinde/uygulamasında açılır;
 uygulama hiçbir film dosyasını barındırmaz.
 TMDB anahtarı ortamın ağ vekili tarafından eklenir (TMDB_TOKEN değişkeni varsa o kullanılır).
-Kullanım: python3 tools/build-free-pack.py <çıktı.json.gz>
+Kullanım: python3 tools/build-free-pack.py <çıktı.json.gz> [--tv]   (--tv: filmler yerine diziler)
 """
 import gzip, json, os, sys, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-OUT = sys.argv[1] if len(sys.argv) > 1 else "free.json.gz"
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+TV = "--tv" in sys.argv
+KIND = "tv" if TV else "movie"
+OUT = ARGS[0] if ARGS else ("free-tv.json.gz" if TV else "free.json.gz")
 TOKEN = os.environ.get("TMDB_TOKEN")
 API = "https://api.themoviedb.org/3/"
 REGION = "TR"
+# Shahid ve Crunchyroll'un reklamlı ücretsiz katmanı var; yalnızca "ads" kayıtları alınır (abonelik değil).
 # Ücretli platformlar: JustWatch bunları bazen "ücretsiz" (deneme/promosyon) diye işaretliyor; alınmaz.
 PAID = {"Netflix", "Amazon Prime Video", "Amazon Video", "Disney Plus", "Apple TV Store", "HBO Max", "MUBI", "TOD TV",
-        "Exxen", "TV+", "Tivibu", "D-Smart Go", "Shahid VIP", "Crunchyroll", "Sun Nxt", "YouTube Premium", "Hoichoi",
+        "Exxen", "TV+", "Tivibu", "D-Smart Go", "Sun Nxt", "YouTube Premium", "Hoichoi",
         "Curiosity Stream", "Magellan TV", "BroadwayHD", "Dekkoo", "WOW Presents Plus", "Eventive", "DOCSVILLE",
         "True Story", "DocAlliance Films"}
 
@@ -38,10 +42,10 @@ def get(path, **params):
 
 
 def discover(provider, mono):
-    """Bir platformun Türkiye'de ücretsiz/reklamlı filmleri (en popülerden aza)."""
+    """Bir platformun Türkiye'de ücretsiz/reklamlı filmleri ya da dizileri (en popülerden aza)."""
     out, page = [], 1
     while True:
-        d = get("discover/movie", watch_region=REGION, with_watch_providers=provider, with_watch_monetization_types=mono,
+        d = get(f"discover/{KIND}", watch_region=REGION, with_watch_providers=provider, with_watch_monetization_types=mono,
                 language="tr-TR", sort_by="popularity.desc", include_adult="false", page=page) or {}
         out += d.get("results", [])
         if page >= min(d.get("total_pages", 0), 500):
@@ -49,12 +53,18 @@ def discover(provider, mono):
         page += 1
 
 
+def title(r): return r.get("title") or r.get("name") or orig(r)
+def orig(r): return r.get("original_title") or r.get("original_name")
+def date(r): return r.get("release_date") or r.get("first_air_date") or ""
+
+
 def main():
-    genres = {g["id"]: g["name"] for g in (get("genre/movie/list", language="tr-TR") or {}).get("genres", [])}
-    providers = [p for p in (get("watch/providers/movie", watch_region=REGION, language="tr-TR") or {}).get("results", [])
+    genres = {g["id"]: g["name"] for g in (get(f"genre/{KIND}/list", language="tr-TR") or {}).get("genres", [])}
+    providers = [p for p in (get(f"watch/providers/{KIND}", watch_region=REGION, language="tr-TR") or {}).get("results", [])
                  if p["provider_name"] not in PAID and "Amazon Channel" not in p["provider_name"]]
     films = {}
-    jobs = [(p, m) for p in providers for m in ("free", "ads")]
+    ads_only = {"Shahid VIP", "Crunchyroll"}
+    jobs = [(p, m) for p in providers for m in ("free", "ads") if not (m == "free" and p["provider_name"] in ads_only)]
     with ThreadPoolExecutor(8) as ex:
         for (p, mono), results in zip(jobs, ex.map(lambda j: discover(j[0]["provider_id"], j[1]), jobs)):
             for r in results:
@@ -69,9 +79,9 @@ def main():
             continue  # bilgisi olmayan kayıtları alma
         items.append({
             "id": fid,
-            "t": r.get("title") or r.get("original_title"),
-            "o": r.get("original_title") if r.get("original_title") != r.get("title") else None,
-            "y": int(r["release_date"][:4]) if (r.get("release_date") or "")[:4].isdigit() else None,
+            "t": title(r),
+            "o": orig(r) if orig(r) != title(r) else None,
+            "y": int(date(r)[:4]) if date(r)[:4].isdigit() else None,
             "d": r.get("overview") or None,
             "p": r.get("poster_path"),
             "b": r.get("backdrop_path"),
@@ -89,7 +99,7 @@ def main():
     with gzip.open(OUT, "wt", encoding="utf-8") as fh:
         json.dump(pack, fh, ensure_ascii=False, separators=(",", ":"))
     recent = sum(1 for i in items if (i["y"] or 0) >= 2000)
-    print(f"\n{len(items)} film ({recent} tanesi 2000 ve sonrası) -> {OUT}")
+    print(f"\n{len(items)} {'dizi' if TV else 'film'} ({recent} tanesi 2000 ve sonrası) -> {OUT}")
 
 
 if __name__ == "__main__":

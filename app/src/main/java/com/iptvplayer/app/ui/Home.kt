@@ -248,7 +248,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
     val pad = if (wide) 36.dp else 12.dp
     val heroes = remember(vm.allFilms, vm.allSeries, kind) {
         when (kind) {
-            Tab.SERIES -> vm.allSeries.take(6)
+            Tab.SERIES -> vm.freeSeries.take(8).ifEmpty { vm.allSeries.take(6) }
             Tab.FILMS -> vm.allFilms.drop(3).take(6)
             else -> vm.allFilms.take(8).shuffled()
         }.let { l -> l.filter { it.logo != null }.ifEmpty { l } }
@@ -317,13 +317,32 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
             item(key = "free_note") { Text("Ücretsiz platform verileri: TMDB ve JustWatch. Filmler hak sahibi platformda açılır.",
                 style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(horizontal = pad)) }
         }
+        // Türkiye'de ücretsiz izlenebilen diziler (puhutv, JustWatch TV, Crunchyroll, Shahid…): platformda açılır
+        if (vm.freeSeries.isNotEmpty()) {
+            val tr = vm.freeSeries.filter { it.language == "tr" }
+            val recentSeries = vm.freeSeries.filter { (it.year ?: 0) >= 2015 }
+            if (kind == Tab.HOME) {
+                if (tr.size >= 4) item(key = "fs_tr_home") { ExpandRow("Türk dizileri", tr.take(30), wide, pad,
+                    onAll = { vm.openAll("Türk dizileri", tr, inTab = Tab.SERIES) }, onOpen = open) }
+            }
+            if (kind == Tab.SERIES) {
+                item(key = "fs_new") { ExpandRow("Yeni diziler", recentSeries.take(40), wide, pad,
+                    onAll = { vm.openAll("Yeni diziler", recentSeries, inTab = Tab.SERIES) }, onOpen = open) }
+                if (tr.size >= 4) item(key = "fs_tr") { ExpandRow("Türk dizileri", tr.take(40), wide, pad,
+                    onAll = { vm.openAll("Türk dizileri", tr, inTab = Tab.SERIES) }, onOpen = open) }
+                vm.freeSeries.groupBy { it.group }.entries.sortedByDescending { it.value.size }.forEach { (g, list) ->
+                    if (list.size >= 6) item(key = "fs_$g") { ExpandRow("$g dizileri", list.take(40), wide, pad,
+                        onAll = { vm.openAll("Diziler", vm.freeSeries, group = g, inTab = Tab.SERIES) }, onOpen = open) }
+                }
+            }
+        }
         if (kind == Tab.SERIES && vm.allSeries.size >= 10) item {
-            ExpandRow("En çok izlenen 10 dizi", vm.allSeries.take(10), wide, pad, numbered = true,
+            ExpandRow("Klasik diziler: en çok izlenen 10", vm.allSeries.take(10), wide, pad, numbered = true,
                 onAll = { vm.openAll("Tüm diziler", vm.allSeries, inTab = Tab.SERIES) }, onOpen = open)
         }
         if (kind == Tab.SERIES) {
             vm.allSeries.groupBy { it.group }.entries.sortedBy { it.key }.forEach { (decade, list) ->
-                item(key = "s_$decade") { ExpandRow("$decade dizileri", list.take(25), wide, pad,
+                item(key = "s_$decade") { ExpandRow("Klasik · $decade dizileri", list.take(25), wide, pad,
                     onAll = { vm.openAll("Diziler", vm.allSeries, group = decade, inTab = Tab.SERIES) }, onOpen = open) }
             }
         }
@@ -481,7 +500,7 @@ private fun LiveRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp, 
 private fun displayTitle(c: Channel) = M3uParser.cleanName(c.name).replace(Regex("\\s*\\(\\d{4}\\)$"), "")
 
 private fun metaLine(c: Channel) = listOfNotNull(
-    if (c.isSeries) "Dizi" else "Film", c.group.takeIf { it.isNotBlank() }, c.year?.toString(),
+    if (c.isSeries || c.kind == "show") "Dizi" else "Film", c.group.takeIf { it.isNotBlank() }, c.year?.toString(),
     (c.score?.let { "★ %.1f".format(it) } ?: c.rating?.let { "★ %.1f/5".format(it) }), c.language?.let { Lang.badge(it) },
 ).joinToString("  •  ")
 

@@ -41,9 +41,10 @@ Uygulama film dosyası barındırmaz.
 ## Film paketleri ve güncellemeler (GitHub)
 - Uygulama güncellemeleri: `main`'e her gönderimde GitHub Actions APK'yı derler ve `v1.0.N` sürümü olarak yayınlar;
   uygulama bu sürümleri kendisi denetler ve kurar.
-- Film paketleri depoda **`paketler/`** klasöründe durur (`free.json.gz`, `youtube.json`, `tmdb.json.gz`);
+- Film paketleri depoda **`paketler/`** klasöründe durur (`free.json.gz`, `free-tv.json.gz`, `youtube.json`, `tmdb.json.gz`);
   uygulama günde bir kez raw.githubusercontent.com'dan indirir. Yenilemek:
-  `python3 tools/build-free-pack.py paketler/free.json.gz` (ya da diğer betikler), sonra commit + push.
+  `python3 tools/build-free-pack.py paketler/free.json.gz` (filmler), `python3 tools/build-free-pack.py paketler/free-tv.json.gz --tv`
+  (diziler) ya da diğer betikler; sonra commit + push.
 
 ## Kendin derlemek
 ```
