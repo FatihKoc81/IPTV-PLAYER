@@ -9,12 +9,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * YouTube'daki resmi (lisanslı) tam filmler. Liste GitHub'daki pakette ("paketler" sürümü) durur (anahtar uygulamada yok).
+ * YouTube'daki resmi (lisanslı) tam filmler. Liste GitHub deposunun paketler/ klasöründe durur (anahtar uygulamada yok).
  * Filmler YouTube'un kendi uygulamasında/oynatıcısında açılır.
  */
 object YoutubeSource {
     const val SCHEME = "youtube://"
-    const val URL = "https://github.com/FatihKoc81/IPTV-Player/releases/download/paketler/youtube.json"
+    const val URL = "https://raw.githubusercontent.com/FatihKoc81/IPTV-Player/main/paketler/youtube.json"
 
     fun isYoutube(url: String) = url.startsWith(SCHEME)
 

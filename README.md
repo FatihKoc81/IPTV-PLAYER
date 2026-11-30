@@ -41,9 +41,9 @@ Uygulama film dosyası barındırmaz.
 ## Film paketleri ve güncellemeler (GitHub)
 - Uygulama güncellemeleri: `main`'e her gönderimde GitHub Actions APK'yı derler ve `v1.0.N` sürümü olarak yayınlar;
   uygulama bu sürümleri kendisi denetler ve kurar.
-- Film paketleri GitHub'da **`paketler`** adlı sürümde durur (`free.json.gz`, `youtube.json`, `tmdb.json.gz`).
-  Yenilemek: `python3 tools/build-free-pack.py free.json.gz` (ya da diğer betikler), sonra
-  `gh release upload paketler free.json.gz --clobber -R FatihKoc81/IPTV-Player`.
+- Film paketleri depoda **`paketler/`** klasöründe durur (`free.json.gz`, `youtube.json`, `tmdb.json.gz`);
+  uygulama günde bir kez raw.githubusercontent.com'dan indirir. Yenilemek:
+  `python3 tools/build-free-pack.py paketler/free.json.gz` (ya da diğer betikler), sonra commit + push.
 
 ## Kendin derlemek
 ```
