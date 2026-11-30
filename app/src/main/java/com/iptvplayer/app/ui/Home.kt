@@ -69,6 +69,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -327,7 +331,30 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp) {
         return
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = navHeight(wide), bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 22.dp else 16.dp)) {
+    // Kumanda (2026-11-30 takılma hatası): aşağı/yukarı ok odağı taşıyamazsa liste bir sıra kaydırılır ve yeniden denenir
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun vertical(down: Boolean): Boolean {
+        val dir = if (down) androidx.compose.ui.focus.FocusDirection.Down else androidx.compose.ui.focus.FocusDirection.Up
+        if (focusManager.moveFocus(dir)) return true
+        val target = listState.firstVisibleItemIndex + if (down) 1 else -1
+        if (target < 0) { listState.firstVisibleItemIndex.let { if (it == 0) scope.launch { listState.animateScrollToItem(0) } }; return false }
+        scope.launch {
+            listState.animateScrollToItem(target.coerceAtMost((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)))
+            focusManager.moveFocus(dir)
+        }
+        return true
+    }
+    LazyColumn(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+            if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (e.key) {
+                androidx.compose.ui.input.key.Key.DirectionDown -> vertical(true)
+                androidx.compose.ui.input.key.Key.DirectionUp -> vertical(false)
+                else -> false
+            }
+        }, state = listState,
+        contentPadding = PaddingValues(top = navHeight(wide), bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 22.dp else 16.dp)) {
         item {
             val hero = heroes.getOrNull(heroIndex)
             if (hero != null) HeroCard(hero, wide, heroH, pad, firstFocus, dots = heroes.size to heroIndex,
@@ -678,6 +705,12 @@ private fun SearchOverlay(vm: MainViewModel, wide: Boolean) {
     val fr = remember { FocusRequester() }
     val results = remember(vm.searchQuery, vm.allFilms, vm.allSeries) { vm.searchResults() }
     var listening by remember { mutableStateOf(false) }
+    fun speechIntent() = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+        .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Film, dizi ya da kanal adını söyle")
+    // Yedek yol: sistemin sesli arama ekranı (uygulama içi tanıma yoksa)
     val voice = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
     ) { r ->
@@ -685,21 +718,63 @@ private fun SearchOverlay(vm: MainViewModel, wide: Boolean) {
         val text = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!text.isNullOrBlank()) vm.searchQuery = text
     }
-    fun listen() {
-        val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Film, dizi ya da kanal adını söyle")
-        try { listening = true; voice.launch(i) } catch (e: Exception) {
-            listening = false
-            vm.message = "Bu cihazda sesli arama yok. Google uygulamasını yükleyip tekrar dene."
+    // Uygulama içi tanıma (2026-11-30): "İşlemi şunu kullanarak tamamla" penceresi ve başka uygulamanın mikrofon izni gerekmez
+    val recognizer = remember {
+        if (android.speech.SpeechRecognizer.isRecognitionAvailable(context)) android.speech.SpeechRecognizer.createSpeechRecognizer(context) else null
+    }
+    androidx.compose.runtime.DisposableEffect(recognizer) { onDispose { runCatching { recognizer?.destroy() } } }
+    fun startRecognizer() {
+        val r = recognizer
+        if (r == null) {
+            try { listening = true; voice.launch(speechIntent()) } catch (e: Exception) {
+                listening = false; vm.message = "Bu cihazda sesli arama yok. Google uygulamasını yükleyip tekrar dene."
+            }
+            return
         }
+        r.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onReadyForSpeech(p: android.os.Bundle?) { listening = true }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(v: Float) {}
+            override fun onBufferReceived(b: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onEvent(t: Int, p: android.os.Bundle?) {}
+            override fun onPartialResults(p: android.os.Bundle?) {
+                p?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { vm.searchQuery = it }
+            }
+            override fun onResults(p: android.os.Bundle?) {
+                listening = false
+                p?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { vm.searchQuery = it }
+            }
+            override fun onError(code: Int) {
+                listening = false
+                if (code == android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+                    vm.message = "Mikrofon izni yok. Ayarlar → Uygulamalar → IPTV Player → İzinler → Mikrofon'u aç."
+                else if (code != android.speech.SpeechRecognizer.ERROR_NO_MATCH && code != android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                    vm.message = "Sesli arama çalışmadı (hata $code). Tekrar dene."
+            }
+        })
+        listening = true
+        r.startListening(speechIntent())
+    }
+    val micPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startRecognizer()
+        else vm.message = "Sesli arama için mikrofon izni gerekiyor. İzin penceresinde \"İzin ver\"i seç ya da Ayarlar → Uygulamalar → IPTV Player → İzinler'den aç."
+    }
+    fun listen() {
+        if (listening) { recognizer?.stopListening(); listening = false; return }
+        val ok = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (ok || recognizer == null) startRecognizer() else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
     }
     LaunchedEffect(vm.voiceTick) { if (vm.voiceTick > 0) listen() }
     Column(Modifier.fillMaxSize().background(Background).padding(horizontal = if (wide) 40.dp else 12.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(vm.searchQuery, { vm.searchQuery = it }, singleLine = true, modifier = Modifier.weight(1f).focusRequester(fr),
-                placeholder = { Text("Film, dizi ya da kanal ara… ya da 🎤 ile söyle") }, leadingIcon = { Icon(Icons.Rounded.Search, null) })
+                shape = RoundedCornerShape(16.dp),
+                placeholder = { Text(if (listening) "Dinliyorum… şimdi söyle" else "Film, dizi ya da kanal ara… ya da 🎤 ile söyle") },
+                leadingIcon = { Icon(Icons.Rounded.Search, null) })
             Spacer(Modifier.width(8.dp))
             Box(
                 Modifier.size(52.dp).tvCard(outline = false, shape = CircleShape) { listen() }
