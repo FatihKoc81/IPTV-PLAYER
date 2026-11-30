@@ -65,6 +65,15 @@ abstract class ScreenshotBase {
             append("#EXTM3U\n")
             for (i in 1..12) append("#EXTINF:-1 group-title=\"${if (i % 2 == 0) "1950'ler" else "1960'lar"}\" views=\"${200000 * (13 - i)}\" desc=\"Bir ailenin çiftlikteki komik maceralarını anlatan klasik dizi.\",Klasik Dizi $i\narchive-series://s$i\n")
         }
+        // Filmler: Türkiye'de ücretsiz platform filmleri paketi (taze; indirilmeye çalışılmaz)
+        val items = JSONArray()
+        for (i in 1..16) items.put(JSONObject().put("id", 1000 + i).put("t", "Ücretsiz Film $i").put("y", 2000 + i)
+            .put("d", "Küçük bir kasabada geçen gizemli bir hikâye: genç bir dedektif, kimsenin çözemediği bir vakanın peşine düşer.")
+            .put("v", 6.5).put("n", 120).put("g", JSONArray().put(genres[i % genres.size].let { if (it == "Komedi") it else "Gerilim" }))
+            .put("w", JSONObject().put("Filmzie", "free")))
+        java.util.zip.GZIPOutputStream(File(ctx.filesDir, "free.json.gz").outputStream()).use {
+            it.write(JSONObject().put("items", items).toString().toByteArray())
+        }
         File(ctx.filesDir, "playlists/f1.m3u").writeText(films)
         File(ctx.filesDir, "playlists/s1.m3u").writeText(series)
         val arr = JSONArray()
@@ -272,7 +281,7 @@ class TvHomeShot : ScreenshotBase() {
         vm().loadCatalog()
         rule.waitUntil(8000) { rule.onAllNodesWithText("Oynat", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         save(rule.onRoot(), "13-tv-ana-sayfa")
-        rule.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().indices.firstNotNullOfOrNull { i -> runCatching { rule.onAllNodes(hasScrollToNodeAction())[i].performScrollToNode(hasText("Bugünün en çok izlenen 10 filmi")) }.getOrNull() }
+        rule.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().indices.firstNotNullOfOrNull { i -> runCatching { rule.onAllNodes(hasScrollToNodeAction())[i].performScrollToNode(hasText("En popüler 10 ücretsiz film")) }.getOrNull() }
         save(rule.onRoot(), "21-tumu-dugmesi")
         vm().openAll("Filmler", vm().allFilms, group = "Komedi"); rule.waitForIdle()
         save(rule.onRoot(), "22-kategori-tumu")

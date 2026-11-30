@@ -36,8 +36,14 @@ https://yayin-adresi/playlist.m3u8
 Ana sayfadaki "Ücretsiz platformlarda…" sıraları, Türkiye'de **yasal olarak ücretsiz** (reklamlı ya da reklamsız)
 izlenebilen ~3.400 filmdir (2.200'den fazlası 2000 sonrası). Veri TMDB'nin "nerede izlenir" bilgisinden (JustWatch) gelir;
 filme dokununca film, yayın hakkı olan platformda (JustWatch TV, Filmzie, Artiflix, FOUND TV, Cultpix…) açılır.
-Uygulama film dosyası barındırmaz. Paketi yenilemek: `python3 tools/build-free-pack.py free.json.gz` ve GitLab'a
-`packages/generic/free-pack/latest/free.json.gz` olarak yükle.
+Uygulama film dosyası barındırmaz.
+
+## Film paketleri ve güncellemeler (GitHub)
+- Uygulama güncellemeleri: `main`'e her gönderimde GitHub Actions APK'yı derler ve `v1.0.N` sürümü olarak yayınlar;
+  uygulama bu sürümleri kendisi denetler ve kurar.
+- Film paketleri GitHub'da **`paketler`** adlı sürümde durur (`free.json.gz`, `youtube.json`, `tmdb.json.gz`).
+  Yenilemek: `python3 tools/build-free-pack.py free.json.gz` (ya da diğer betikler), sonra
+  `gh release upload paketler free.json.gz --clobber -R FatihKoc81/IPTV-Player`.
 
 ## Kendin derlemek
 ```

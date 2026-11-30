@@ -225,7 +225,8 @@ class PlaylistStore(private val context: Context) {
     fun autoDub(): Boolean = prefs.getBoolean("auto_dub", true)
     fun setAutoDub(v: Boolean) = prefs.edit().putBoolean("auto_dub", v).apply()
 
-    fun updateSource(): String = prefs.getString("update_source", "")!!
+    /** Proje 2026-11-30'da GitLab'dan GitHub'a taşındı: eski GitLab kaynağı ayarlıysa yok sayılır (varsayılan GitHub). */
+    fun updateSource(): String = prefs.getString("update_source", "")!!.takeUnless { it.contains("gitlab.com") }.orEmpty()
     fun setUpdateSource(v: String) = prefs.edit().putString("update_source", v.trim()).apply()
 
     fun dubConfig() = DubConfig(

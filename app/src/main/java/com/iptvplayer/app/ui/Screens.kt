@@ -360,7 +360,7 @@ internal fun HelpDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                 item {
                     OutlinedTextField(source, { source = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         label = { Text("Güncelleme kaynağı") },
-                        placeholder = { Text("gitlab.com/grup/iptv-player") })
+                        placeholder = { Text("FatihKoc81/IPTV-Player") })
                 }
                 item {
                     Button(onClick = {

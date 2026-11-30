@@ -9,11 +9,11 @@ import java.util.zip.GZIPInputStream
 
 /**
  * TMDB bilgi paketi: arşivdeki filmler/diziler için afiş, arka plan, Türkçe ad ve özet, tür, puan.
- * Paket GitLab'da durur (anahtar uygulamada yok); 7 günde bir yenilenir.
+ * Paket GitHub'da ("paketler" sürümünde) durur (anahtar uygulamada yok); 7 günde bir yenilenir.
  * Bu ürün TMDB API'sini kullanır ancak TMDB tarafından onaylanmamış ya da sertifikalandırılmamıştır.
  */
 object TmdbPack {
-    const val URL = "https://gitlab.com/api/v4/projects/89623403/packages/generic/tmdb-pack/latest/tmdb.json.gz"
+    const val URL = "https://github.com/FatihKoc81/IPTV-Player/releases/download/paketler/tmdb.json.gz"
 
     data class Meta(
         val title: String?, val poster: String?, val backdrop: String?, val score: Double?,

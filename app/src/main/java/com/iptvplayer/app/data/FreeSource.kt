@@ -10,13 +10,13 @@ import java.util.zip.GZIPInputStream
 
 /**
  * Türkiye'de yasal olarak ücretsiz (reklamlı/reklamsız) izlenebilen filmler: TMDB "nerede izlenir" verisi (JustWatch).
- * Paket GitLab'da durur (tools/build-free-pack.py üretir; anahtar uygulamada yok). Uygulama film dosyası barındırmaz:
+ * Paket GitHub'da ("paketler" sürümünde) durur (tools/build-free-pack.py üretir; anahtar uygulamada yok). Uygulama film dosyası barındırmaz:
  * film, yayın hakkına sahip platformun (Filmzie, JustWatch TV, Artiflix…) kendi sitesinde/uygulamasında açılır.
  * Bu ürün TMDB API'sini kullanır ancak TMDB tarafından onaylanmamış ya da sertifikalandırılmamıştır. Veriler: JustWatch.
  */
 object FreeSource {
     const val SCHEME = "free://"
-    const val URL = "https://gitlab.com/api/v4/projects/89623403/packages/generic/free-pack/latest/free.json.gz"
+    const val URL = "https://github.com/FatihKoc81/IPTV-Player/releases/download/paketler/free.json.gz"
 
     fun isFree(url: String) = url.startsWith(SCHEME)
 
