@@ -295,7 +295,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
                 items(vm.homeGenres.map { it.first }) { g -> GenreTile(g, wide) { vm.openGenre(g) } }
             }
         }
-        val recentFilms = vm.recentChannels.filter { it.isVod && !it.isSeries }
+        val recentFilms = vm.recentChannels.filter { it.isVod && !it.isSeries && !it.url.startsWith(ArchiveSource.SCHEME) }
         if (kind == Tab.HOME && recentFilms.isNotEmpty()) item {
             ExpandRow("İzlemeye devam et", recentFilms, wide, pad) { c ->
                 if (c.url.startsWith(ArchiveSource.SCHEME) || c.url.startsWith("https://archive.org")) open(c)
@@ -303,7 +303,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
             }
         }
         if (kind != Tab.SERIES && vm.allFilms.size >= 10) item {
-            ExpandRow("Bugünün en çok izlenen 10 filmi", vm.allFilms.take(10), wide, pad, numbered = true,
+            ExpandRow("En popüler 10 ücretsiz film", vm.allFilms.take(10), wide, pad, numbered = true,
                 onAll = { vm.openAll("Tüm filmler", vm.allFilms) }, onOpen = open)
         }
         // YouTube'daki resmi tam filmler (Türkçe): en popülerler + türlere göre
@@ -320,10 +320,6 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
             val recent = vm.freeFilms.filter { (it.year ?: 0) >= 2000 }
             item { ExpandRow("Ücretsiz platformlarda yeni filmler", recent.take(30), wide, pad,
                 onAll = { vm.openAll("Ücretsiz filmler", recent) }, onOpen = open) }
-            vm.freeFilms.groupBy { it.group }.entries.sortedByDescending { it.value.size }.take(8).forEach { (g, list) ->
-                if (list.size >= 10) item(key = "free_$g") { ExpandRow("$g · Ücretsiz platformlar", list.take(30), wide, pad,
-                    onAll = { vm.openAll("Ücretsiz filmler", vm.freeFilms, group = g) }, onOpen = open) }
-            }
             item(key = "free_note") { Text("Ücretsiz platform verileri: TMDB ve JustWatch. Filmler hak sahibi platformda açılır.",
                 style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(horizontal = pad)) }
         }

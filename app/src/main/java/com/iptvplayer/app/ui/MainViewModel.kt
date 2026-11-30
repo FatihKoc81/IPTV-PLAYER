@@ -365,7 +365,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         browseLoading = true
         viewModelScope.launch {
             try {
-                allFilms = catalog(ArchiveSource.SOURCE, "Filmler")
+                // Archive.org eski film arşivi kaldırıldı (sahip isteği 2026-11-30); filmler = Türkiye'de ücretsiz platform filmleri
+                playlists.filter { it.source == ArchiveSource.SOURCE }.forEach { runCatching { store.delete(it) } }
+                playlists = store.playlists()
+                allFilms = withContext(Dispatchers.IO) { com.iptvplayer.app.data.FreeSource.load(getApplication()) }
+                freeFilms = allFilms
                 allSeries = catalog(ArchiveSource.SOURCE_SERIES, "Diziler")
                 homeFilms = allFilms.take(30)
                 homeGenres = allFilms.groupBy { it.group }.entries.sortedByDescending { it.value.size }.map { it.key to it.value.take(25) }
@@ -467,19 +471,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (allFilms.isEmpty() || allSeries.isEmpty()) loadCatalog()
         viewModelScope.launch {
             runCatching { homeLive = store.liveChannels(store.liveCountry()).filterNot { isBroken(it) }.take(24) }
-            playlists.firstOrNull { it.source == ArchiveSource.SOURCE }?.let { p ->
-                runCatching {
-                    val all = store.channels(p).filter { it.views != null }.sortedByDescending { it.views }
-                    homeFilms = all.take(30)
-                    homeGenres = all.groupBy { it.group }.entries.sortedByDescending { it.value.size }
-                        .map { it.key to it.value.take(25) }
-                }
-            }
             runCatching {
                 youtubeFilms = withContext(Dispatchers.IO) { com.iptvplayer.app.data.YoutubeSource.load(getApplication()) }
-            }
-            runCatching {
-                freeFilms = withContext(Dispatchers.IO) { com.iptvplayer.app.data.FreeSource.load(getApplication()) }
             }
             runCatching {
                 homeMovieChannels = store.categoryChannels("movies").filterNot { isBroken(it) }
