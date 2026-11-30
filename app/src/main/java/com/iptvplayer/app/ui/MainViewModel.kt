@@ -385,7 +385,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 freeSeries = withContext(Dispatchers.IO) { com.iptvplayer.app.data.FreeSource.loadSeries(getApplication()) }
                 allSeries = catalog(ArchiveSource.SOURCE_SERIES, "Diziler")
                 homeFilms = allFilms.take(30)
-                homeGenres = allFilms.groupBy { it.group }.entries.sortedByDescending { it.value.size }.map { it.key to it.value.take(25) }
+                homeGenres = genreRows(allFilms)
                 homeSeries = allSeries.take(30)
             } catch (e: Exception) {
                 message = "Katalog yüklenemedi: ${e.message}"
@@ -419,7 +419,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         openPlaylist = Playlist("all_$title", title, "youtube:" + title, System.currentTimeMillis(), list.size)
     }
 
-    fun openGenre(genre: String) = openAll("Filmler", allFilms, group = genre)
+    fun openGenre(genre: String) = openAll(genreLabel(genre), homeGenres.firstOrNull { it.first == genre }?.second ?: emptyList())
+
+    /** Dizi türleri (Kategoriler sayfası). */
+    val seriesGenres: List<Pair<String, List<Channel>>> get() = genreRows(freeSeries)
+
+    /** Tür sıraları: önce sahibin sırası (2026-11-30), sonra kalanlar büyükten küçüğe. Film birden çok türde yer alabilir. */
+    private fun genreRows(list: List<Channel>): List<Pair<String, List<Channel>>> {
+        val counts = list.flatMap { it.genres.ifEmpty { listOf(it.group) } }.groupingBy { it }.eachCount()
+        return counts.keys.sortedWith(compareBy<String>({ GENRE_ORDER.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { -(counts[it] ?: 0) }))
+            .filter { it.isNotBlank() && it != "Diğer" }
+            .map { g -> g to list.filter { g in it.genres || (it.genres.isEmpty() && it.group == g) } }
+    }
 
     fun searchResults(): List<Channel> {
         val q = searchQuery.trim()
@@ -460,7 +471,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             Tab.HOME -> { close(); loadHome() }
             Tab.LIVE -> openLive()
             Tab.FILMS, Tab.SERIES -> { close(); if (allFilms.isEmpty() || allSeries.isEmpty()) loadCatalog() }
-            Tab.LISTS -> close()
+            Tab.LISTS, Tab.CATEGORIES -> { close(); if (tab == Tab.CATEGORIES && allFilms.isEmpty()) loadCatalog() }
         }
     }
 
@@ -644,4 +655,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-enum class Tab(val label: String) { HOME("Ana Sayfa"), SERIES("Diziler"), FILMS("Filmler"), LIVE("Canlı TV"), LISTS("Listem") }
+enum class Tab(val label: String) { HOME("Ana Sayfa"), SERIES("Diziler"), FILMS("Filmler"), LIVE("Canlı TV"), CATEGORIES("Kategoriler"), LISTS("Listem") }
+
+/** Ana sayfadaki tür sıralarının sırası (sahip isteği 2026-11-30). */
+val GENRE_ORDER = listOf("Aksiyon", "Dram", "Komedi", "Aile", "Animasyon", "Gerilim", "Bilim-Kurgu", "Tarih", "Belgesel", "Savaş")
+
+/** TMDB tür adını gösterime çevirir ("Bilim-Kurgu" -> "Bilim Kurgu"). */
+fun genreLabel(g: String) = g.replace('-', ' ')

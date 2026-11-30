@@ -77,6 +77,7 @@ object FreeSource {
                 score = o.optDouble("v").takeIf { !it.isNaN() && it > 0 && o.optInt("n") >= 3 },
                 votes = o.optInt("n").takeIf { it > 0 },
                 originalName = path("o"),
+                genres = genres,
                 language = o.optString("l").ifBlank { null },
                 description = listOfNotNull(
                     if (where.isNotBlank()) "Ücretsiz izle: $where" else null,

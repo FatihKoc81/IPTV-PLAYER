@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -68,6 +69,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -105,10 +107,11 @@ fun App(vm: MainViewModel) {
         BackHandler(enabled = vm.tab != Tab.HOME || vm.details != null || vm.searchOpen) { vm.back() }
         BoxWithConstraints(Modifier.fillMaxSize().background(Background)) {
             val wide = maxWidth >= 720.dp
-            Column(Modifier.fillMaxSize()) {
-                TopNav(vm, wide, onSettings = { showSettings = true }, onHelp = { showHelp = true })
-                Box(Modifier.weight(1f).fillMaxWidth()) { TabContent(vm, wide) }
-            }
+            // Üst bar tamamen şeffaf ve içeriğin üstünde (sahip isteği 2026-11-30); tanıtım alanı barın altından başlar
+            // Tanıtım kartı ekrana sığar: barın altında, altındaki sıranın başlığı görünür kalır
+            val heroH = if (wide) maxHeight - navHeight(true) - 64.dp else (maxWidth - 24.dp) / 0.82f
+            TabContent(vm, wide, heroH)
+            TopNav(vm, wide, onSettings = { showSettings = true }, onHelp = { showHelp = true })
             if (vm.searchOpen) SearchOverlay(vm, wide)
             vm.details?.let { DetailsOverlay(vm, it, wide) }
         }
@@ -133,25 +136,68 @@ fun App(vm: MainViewModel) {
 }
 
 @Composable
-private fun TabContent(vm: MainViewModel, wide: Boolean) {
+private fun TabContent(vm: MainViewModel, wide: Boolean, heroH: Dp) {
     val open = vm.openPlaylist
-    when (vm.tab) {
-        Tab.HOME -> BrowsePage(vm, Tab.HOME, wide)
-        Tab.FILMS, Tab.SERIES -> if (open != null) ChannelsScreen(vm, open) else BrowsePage(vm, vm.tab, wide)
-        Tab.LISTS -> if (open != null) ChannelsScreen(vm, open) else MyListPage(vm, wide)
-        Tab.LIVE -> if (open != null) ChannelsScreen(vm, open) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (vm.loading) CircularProgressIndicator(color = Color.White)
-            else TextButton(onClick = { vm.selectTab(Tab.LIVE) }) { Text("Tekrar dene") }
+    // Şeffaf barın altında kalmasın diye tanıtım alanı olmayan sayfalar bar yüksekliği kadar aşağıdan başlar
+    val below = Modifier.fillMaxSize().padding(top = navHeight(wide))
+    when {
+        open == null && (vm.tab == Tab.HOME || vm.tab == Tab.FILMS || vm.tab == Tab.SERIES) -> BrowsePage(vm, vm.tab, wide, heroH)
+        else -> Box(below) {
+            when (vm.tab) {
+                Tab.CATEGORIES -> if (open != null) ChannelsScreen(vm, open) else CategoriesPage(vm, wide)
+                Tab.LISTS -> if (open != null) ChannelsScreen(vm, open) else MyListPage(vm, wide)
+                Tab.LIVE -> if (open != null) ChannelsScreen(vm, open) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    if (vm.loading) CircularProgressIndicator(color = Color.White)
+                    else TextButton(onClick = { vm.selectTab(Tab.LIVE) }) { Text("Tekrar dene") }
+                }
+                else -> if (open != null) ChannelsScreen(vm, open)
+            }
         }
     }
 }
+
+private fun navHeight(wide: Boolean) = if (wide) 78.dp else 60.dp
+
+/** Kategoriler: film ve dizi türleri kutular hâlinde; basınca o türün tamamı açılır. */
+@Composable
+private fun CategoriesPage(vm: MainViewModel, wide: Boolean) {
+    val pad = if (wide) 36.dp else 12.dp
+    val films = vm.homeGenres
+    val shows = vm.seriesGenres
+    if (films.isEmpty() && vm.browseLoading) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent1) }
+        return
+    }
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(if (wide) 190.dp else 140.dp),
+        contentPadding = PaddingValues(horizontal = pad, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        val full = androidx.compose.foundation.lazy.grid.GridItemSpan(Int.MAX_VALUE)
+        if (films.isNotEmpty()) item(span = { full }) { CategoryHeader("Film kategorileri") }
+        films.forEach { (g, list) -> item(key = "cf_$g") { GenreTile(genreLabel(g), wide, list.size) { vm.openGenre(g) } } }
+        if (shows.isNotEmpty()) item(span = { full }) { CategoryHeader("Dizi kategorileri") }
+        shows.forEach { (g, list) -> item(key = "cs_$g") { GenreTile(genreLabel(g), wide, list.size) {
+            vm.openAll(genreLabel(g) + " dizileri", list, inTab = Tab.CATEGORIES) } } }
+    }
+}
+
+@Composable
+private fun CategoryHeader(text: String) {
+    Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White,
+        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+}
+
+/** Bir sırada gösterilen en çok kart; gerisi "Tümü"nde. */
+private const val ROW_LIMIT = 20
 
 // ---------------------------------------------------------------- Üst menü
 
 @Composable
 private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onHelp: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black, Background)))
+        Modifier.fillMaxWidth()
             .padding(horizontal = if (wide) 36.dp else 10.dp, vertical = if (wide) 14.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -162,8 +208,19 @@ private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onH
             horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             item {
-                Box(Modifier.tvCard(outline = false, shape = CircleShape) { vm.searchOpen = true }.padding(8.dp)) {
+                // Arama: yuvarlatılmış köşeli dikdörtgen, sola doğru geniş (sahip isteği 2026-11-30)
+                val box = RoundedCornerShape(12.dp)
+                Row(
+                    Modifier.width(if (wide) 180.dp else 110.dp)
+                        .tvCard(outline = false, shape = box) { vm.searchOpen = true }
+                        .background(Color.Black.copy(alpha = 0.35f)).border(1.dp, Color.White.copy(alpha = 0.35f), box)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Icon(Icons.Rounded.Search, "Ara", tint = Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Ara", color = Color.White.copy(alpha = 0.8f), maxLines = 1,
+                        style = if (wide) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium)
                 }
             }
             item {
@@ -172,7 +229,7 @@ private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onH
                 }
             }
             items(NAV_TABS) { t ->
-                val sel = vm.tab == t || (t == Tab.HOME && vm.tab == Tab.FILMS)
+                val sel = vm.tab == t
                 Text(
                     t.label,
                     color = if (sel) Color.Black else Color.White.copy(alpha = 0.85f),
@@ -180,16 +237,16 @@ private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onH
                     style = if (wide) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.tvCard(outline = false, shape = CircleShape) { vm.selectTab(t) }
                         .background(if (sel) Color.White.copy(alpha = 0.92f) else Color.Transparent)
-                        .padding(horizontal = if (wide) 18.dp else 12.dp, vertical = if (wide) 8.dp else 6.dp),
+                        .padding(horizontal = if (wide) 14.dp else 12.dp, vertical = if (wide) 8.dp else 6.dp),
                 )
             }
         }
-        if (wide) { Spacer(Modifier.weight(1f)); Spacer(Modifier.width(50.dp)) }
+        if (wide) Spacer(Modifier.weight(1f))
     }
 }
 
-/** Üstteki sekmeler (filmler = ana sayfa). */
-private val NAV_TABS = listOf(Tab.HOME, Tab.SERIES, Tab.LIVE, Tab.LISTS)
+/** Üstteki sekmeler (sahip isteği 2026-11-30): Ana Sayfa, Filmler, Diziler, Canlı TV, Kategoriler, Listem. */
+private val NAV_TABS = listOf(Tab.HOME, Tab.FILMS, Tab.SERIES, Tab.LIVE, Tab.CATEGORIES, Tab.LISTS)
 
 /** Logo: basınca altında menü açılır (güncelleme, liste/hesap ekleme, girişler). */
 @Composable
@@ -243,7 +300,7 @@ private fun LogoMenu(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, o
 // ---------------------------------------------------------------- Göz atma sayfaları
 
 @Composable
-private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
+private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp) {
     val context = LocalContext.current
     val pad = if (wide) 36.dp else 12.dp
     val heroes = remember(vm.allFilms, vm.allSeries, kind) {
@@ -270,26 +327,18 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
         return
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 22.dp else 16.dp)) {
-        vm.update?.let { u -> item { Box(Modifier.padding(horizontal = pad)) { UpdateCard(u.versionName, u.notes, vm.updateProgress) { vm.downloadAndInstall() } } } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = navHeight(wide), bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 22.dp else 16.dp)) {
         item {
             val hero = heroes.getOrNull(heroIndex)
-            Box(Modifier.padding(horizontal = pad)) {
-                if (hero != null) HeroCard(hero, wide, firstFocus, dots = heroes.size to heroIndex,
-                    onPlay = { if (hero.isSeries) open(hero) else PlayerActivity.start(context, listOf(hero), 0, dub = vm.shouldAutoDub(hero)) },
-                    onInfo = { open(hero) })
-                else Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 2.4f else 1.1f).clip(RoundedCornerShape(16.dp)).background(SurfaceColor),
-                    contentAlignment = Alignment.Center) {
-                    if (vm.browseLoading) CircularProgressIndicator(color = Accent1)
-                    else TextButton(onClick = { vm.loadCatalog() }) { Text("Filmleri ve dizileri yükle", color = Color.White) }
-                }
+            if (hero != null) HeroCard(hero, wide, heroH, pad, firstFocus, dots = heroes.size to heroIndex,
+                onPlay = { if (hero.isSeries) open(hero) else PlayerActivity.start(context, listOf(hero), 0, dub = vm.shouldAutoDub(hero)) },
+                onInfo = { open(hero) })
+            else Box(Modifier.padding(horizontal = pad).fillMaxWidth().height(heroH).clip(RoundedCornerShape(16.dp)).background(SurfaceColor), contentAlignment = Alignment.Center) {
+                if (vm.browseLoading) CircularProgressIndicator(color = Accent1)
+                else TextButton(onClick = { vm.loadCatalog() }) { Text("Filmleri ve dizileri yükle", color = Color.White) }
             }
         }
-        if (kind != Tab.SERIES && vm.homeGenres.isNotEmpty()) item {
-            LazyRow(contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(vm.homeGenres.map { it.first }) { g -> GenreTile(g, wide) { vm.openGenre(g) } }
-            }
-        }
+        vm.update?.let { u -> item { Box(Modifier.padding(horizontal = pad)) { UpdateCard(u.versionName, u.notes, vm.updateProgress) { vm.downloadAndInstall() } } } }
         // En yüksek puanlı 1000 film (puana göre sıralı); hemen altında "İzlemeye devam et"
         if (kind != Tab.SERIES && vm.topFilms.size >= 10) item {
             ExpandRow("En yüksek puanlı 1000 film", vm.topFilms, wide, pad, numbered = true,
@@ -300,6 +349,13 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
             ExpandRow("İzlemeye devam et", recentFilms, wide, pad) { c ->
                 if (c.url.startsWith(ArchiveSource.SCHEME) || c.url.startsWith("https://archive.org")) open(c)
                 else PlayerActivity.start(context, listOf(c), 0)
+            }
+        }
+        if (kind != Tab.SERIES) {
+            // Film türleri: Aksiyon, Dram, Komedi, Aile, Animasyon, Gerilim, Bilim Kurgu, Tarih, Belgesel, Savaş, sonra diğerleri
+            vm.homeGenres.forEach { (genre, list) ->
+                if (list.size >= 4) item(key = "g_$genre") { ExpandRow(genreLabel(genre), list, wide, pad,
+                    onAll = { vm.openGenre(genre) }, onOpen = open) }
             }
         }
         // YouTube'daki resmi tam filmler (Türkçe): en popülerler + türlere göre
@@ -346,13 +402,6 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
                     onAll = { vm.openAll("Diziler", vm.allSeries, group = decade, inTab = Tab.SERIES) }, onOpen = open) }
             }
         }
-        if (kind != Tab.SERIES) {
-            // Ana sayfa: tüm film kategorileri sırayla, en aşağıya kadar
-            vm.homeGenres.forEach { (genre, list) ->
-                item(key = "g_$genre") { ExpandRow(genre, list, wide, pad,
-                    onAll = { vm.openAll("Filmler", vm.allFilms, group = genre) }, onOpen = open) }
-            }
-        }
         if (kind == Tab.HOME && vm.homeMovieChannels.isNotEmpty()) item {
             LiveRow("7/24 film kanalları", vm.homeMovieChannels, wide, pad) { i -> playLive(vm.homeMovieChannels, i) }
         }
@@ -362,22 +411,25 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
 
 /** Büyük, yuvarlak köşeli tanıtım kartı. */
 @Composable
-private fun HeroCard(c: Channel, wide: Boolean, focus: FocusRequester, dots: Pair<Int, Int>, onPlay: () -> Unit, onInfo: () -> Unit) {
-    Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 2.45f else 0.82f).clip(RoundedCornerShape(16.dp))) {
+private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: FocusRequester, dots: Pair<Int, Int>, onPlay: () -> Unit, onInfo: () -> Unit) {
+    // Barın altında, yuvarlatılmış ince çerçeveli kart; resim kartı doldurur, yazılar ve düğmeler sol altta (sahip isteği 2026-11-30)
+    val shape = RoundedCornerShape(16.dp)
+    Box(Modifier.padding(horizontal = pad).fillMaxWidth().height(height).clip(shape).border(1.dp, Color.White.copy(alpha = 0.28f), shape)) {
         androidx.compose.animation.Crossfade(targetState = if (wide) c.backdrop ?: c.logo else c.logo ?: c.backdrop, label = "hero") { img ->
             SubcomposeAsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                 error = { Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF3A3A3A), Color(0xFF111111))))) })
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.9f))))
-        if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.85f), 0.6f to Color.Transparent)))
-        Column(Modifier.align(Alignment.BottomStart).padding(if (wide) 34.dp else 18.dp).widthIn(max = 640.dp)) {
+        if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.8f), 0.5f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
+        Column(Modifier.align(Alignment.BottomStart).then(if (wide) Modifier.fillMaxWidth(0.45f) else Modifier.fillMaxWidth())
+            .padding(start = if (wide) 32.dp else 16.dp, end = 16.dp, bottom = if (wide) 26.dp else 16.dp)) {
             Text(displayTitle(c), style = (if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium)
                 .copy(fontWeight = FontWeight.Black), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
             Text(metaLine(c), style = MaterialTheme.typography.bodyMedium, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            c.description?.let {
+            cleanDescription(c.description)?.let {
                 Spacer(Modifier.height(6.dp))
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.88f), maxLines = if (wide) 3 else 2, overflow = TextOverflow.Ellipsis)
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f), maxLines = if (wide) 4 else 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -386,17 +438,22 @@ private fun HeroCard(c: Channel, wide: Boolean, focus: FocusRequester, dots: Pai
                     Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Oynat", fontWeight = FontWeight.Bold)
                 }
                 Button(onClick = onInfo, shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.25f), contentColor = Color.White)) {
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.3f), contentColor = Color.White)) {
                     Text("Daha Fazla Bilgi", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-        Row(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.TopEnd).padding(if (wide) 24.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (Lang.isForeign(c.language)) Badge("🎙 Türkçe dublaj")
+        Row(Modifier.align(Alignment.BottomEnd).padding(if (wide) 20.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (Lang.isForeign(c.language) && !com.iptvplayer.app.data.FreeSource.isFree(c.url)) Badge("🎙 Türkçe dublaj")
             if (dots.second == 0) Badge("🔥 En çok izlenen")
         }
     }
 }
+
+/** Açıklamadan bağlantı ve reklam satırlarını (YouTube "abone ol", "👉 https://…") çıkarır. */
+fun cleanDescription(d: String?): String? = d?.lines()
+    ?.filterNot { l -> l.contains("http", true) || l.contains("www.", true) || l.contains("👉") || l.contains("abone", true) }
+    ?.joinToString("\n")?.trim()?.ifBlank { null }
 
 @Composable
 private fun Badge(text: String) {
@@ -405,9 +462,9 @@ private fun Badge(text: String) {
 }
 
 @Composable
-private fun GenreTile(name: String, wide: Boolean, onClick: () -> Unit) {
+private fun GenreTile(name: String, wide: Boolean, count: Int? = null, onClick: () -> Unit) {
     Box(
-        Modifier.width(if (wide) 170.dp else 130.dp).height(if (wide) 78.dp else 60.dp)
+        Modifier.fillMaxWidth().height(if (wide) 84.dp else 64.dp)
             .tvCard(outline = false, shape = RoundedCornerShape(12.dp), onClick = onClick)
             .background(Brush.verticalGradient(listOf(Color(0xFF3B3B3F), Color(0xFF26262A)))),
         contentAlignment = Alignment.Center,
@@ -415,6 +472,8 @@ private fun GenreTile(name: String, wide: Boolean, onClick: () -> Unit) {
         Text(name.uppercase(java.util.Locale.forLanguageTag("tr")), color = Color.White, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
             style = if (wide) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
             letterSpacing = 1.sp, maxLines = 2, modifier = Modifier.padding(8.dp))
+        count?.let { Text("$it", color = Muted, style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)) }
     }
 }
 
@@ -424,17 +483,20 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                       onAll: (() -> Unit)? = null, onOpen: (Channel) -> Unit) {
     var focused by remember(list) { mutableIntStateOf(-1) }
     val h = if (wide) 200.dp else 160.dp
+    // Sırada en çok 20 kart; sonuncudan sağa basınca seçici "Tümü"ne geçer (sahip isteği 2026-11-30)
+    val shown = if (onAll != null) list.take(ROW_LIMIT) else list
+    val allFocus = remember { FocusRequester() }
     Column {
         Row(Modifier.fillMaxWidth().padding(start = pad, end = pad / 2), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White,
                 modifier = Modifier.weight(1f).padding(vertical = 4.dp))
             if (onAll != null) Text("Tümü ›", color = Color.White, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.tvCard(outline = false, shape = CircleShape, onClick = onAll)
+                modifier = Modifier.focusRequester(allFocus).tvCard(outline = false, shape = CircleShape, onClick = onAll)
                     .background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 6.dp))
         }
         LazyRow(contentPadding = PaddingValues(horizontal = pad, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(if (numbered) 0.dp else 8.dp),
             verticalAlignment = Alignment.Bottom) {
-            itemsIndexed(list) { i, c ->
+            itemsIndexed(shown) { i, c ->
                 val expanded = wide && focused == i
                 val w by animateDpAsState(if (expanded) h * 16 / 9 else h * 2 / 3, label = "w")
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -447,6 +509,7 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                     Box(
                         Modifier.width(w).height(h)
                             .onFocusChanged { if (it.hasFocus) focused = i else if (focused == i) focused = -1 }
+                            .then(if (onAll != null && i == shown.lastIndex) Modifier.focusProperties { right = allFocus } else Modifier)
                             .tvCard(outline = false, shape = RoundedCornerShape(6.dp)) { onOpen(c) }
                             .background(SurfaceColor)
                     ) {
@@ -463,11 +526,11 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                 }
             }
         }
-        val f = list.getOrNull(focused)
+        val f = shown.getOrNull(focused)
         AnimatedVisibility(visible = wide && f != null) {
             if (f != null) Column(Modifier.padding(horizontal = pad).widthIn(max = 720.dp)) {
                 Text(metaLine(f), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                f.description?.let { Text(it, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                cleanDescription(f.description)?.let { Text(it, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis) }
             }
         }
     }
@@ -511,48 +574,70 @@ private fun metaLine(c: Channel) = listOfNotNull(
 private fun DetailsOverlay(vm: MainViewModel, c: Channel, wide: Boolean) {
     val context = LocalContext.current
     val playFocus = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize().background(Background)) {
-        SubcomposeAsyncImage(model = c.backdrop ?: c.logo, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().aspectRatio(if (wide) 2.2f else 1.2f))
-        Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 2.2f else 1.2f).background(Brush.verticalGradient(0.2f to Color.Transparent, 1f to Background)))
-        if (wide) Box(Modifier.fillMaxWidth().aspectRatio(2.2f).background(Brush.horizontalGradient(0f to Background, 0.65f to Color.Transparent)))
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = if (wide) 48.dp else 16.dp, end = if (wide) 48.dp else 16.dp,
-            top = if (wide) 70.dp else 200.dp, bottom = 32.dp)) {
+    @Composable
+    fun info(modifier: Modifier) {
+        Column(modifier) {
+            Text(displayTitle(c), style = (if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium)
+                .copy(fontWeight = FontWeight.Black), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
+            c.originalName?.let { Text(M3uParser.cleanName(it), color = Muted, style = MaterialTheme.typography.bodyMedium) }
+            Text(metaLine(c), color = Color.White, fontWeight = FontWeight.SemiBold)
+            c.views?.let { Text(formatViews(it), color = Muted, style = MaterialTheme.typography.bodySmall) }
+            Spacer(Modifier.height(10.dp))
+            cleanDescription(c.description)?.let { Text(it, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyLarge,
+                maxLines = if (wide) 4 else 8, overflow = TextOverflow.Ellipsis) }
+            Spacer(Modifier.height(18.dp))
+            // Düğmeler: Oynat en sağda (sahip isteği 2026-11-30); açılışta seçili olan Oynat
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = { vm.toggleMyList(c) }, shape = CircleShape,
+                    modifier = if (c.isSeries) Modifier.focusRequester(playFocus) else Modifier,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.2f), contentColor = Color.White)) {
+                    Icon(if (vm.inMyList(c)) Icons.Rounded.Check else Icons.Rounded.Add, null); Spacer(Modifier.width(4.dp)); Text("Listem")
+                }
+                Button(onClick = { vm.details = null }, shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.2f), contentColor = Color.White)) {
+                    Icon(Icons.Rounded.Close, null); Spacer(Modifier.width(4.dp)); Text("Kapat")
+                }
+                if (!c.isSeries) {
+                    if ((Lang.isForeign(c.language) || c.language == null) && !com.iptvplayer.app.data.FreeSource.isFree(c.url))
+                        Button(onClick = { PlayerActivity.start(context, listOf(c), 0, dub = true) }, shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.2f), contentColor = Color.White)) { Text("🎙  Türkçe dublajlı") }
+                    Button(onClick = { PlayerActivity.start(context, listOf(c), 0, dub = vm.shouldAutoDub(c)) }, shape = CircleShape,
+                        modifier = Modifier.focusRequester(playFocus),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
+                        Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Oynat", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Background)) {
+        val screenH = maxHeight
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
-                Column(Modifier.widthIn(max = 720.dp)) {
-                    Text(displayTitle(c), style = (if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium)
-                        .copy(fontWeight = FontWeight.Black), color = Color.White)
-                    Spacer(Modifier.height(8.dp))
-                    c.originalName?.let { Text(M3uParser.cleanName(it), color = Muted, style = MaterialTheme.typography.bodyMedium) }
-                    Text(metaLine(c), color = Color.White, fontWeight = FontWeight.SemiBold)
-                    c.views?.let { Text(formatViews(it), color = Muted, style = MaterialTheme.typography.bodySmall) }
-                    Spacer(Modifier.height(10.dp))
-                    c.description?.let { Text(it, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyLarge) }
-                    Spacer(Modifier.height(18.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (!c.isSeries) {
-                            Button(onClick = { PlayerActivity.start(context, listOf(c), 0, dub = vm.shouldAutoDub(c)) }, shape = CircleShape,
-                                modifier = Modifier.focusRequester(playFocus),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
-                                Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Oynat", fontWeight = FontWeight.Bold)
-                            }
-                            if (Lang.isForeign(c.language) || c.language == null) Button(onClick = { PlayerActivity.start(context, listOf(c), 0, dub = true) }, shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.2f), contentColor = Color.White)) { Text("🎙  Türkçe dublajlı") }
+                if (wide) {
+                    // TV: resim sağ üstte kendi alanında, yazılar ve düğmeler sol altta (resmin üstüne binmez)
+                    Box(Modifier.fillMaxWidth().height(screenH)) {
+                        Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.6f).fillMaxHeight(0.78f)) {
+                            SubcomposeAsyncImage(model = c.backdrop ?: c.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Background, 0.25f to Color.Transparent)))
+                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Background)))
                         }
-                        Button(onClick = { vm.toggleMyList(c) }, shape = CircleShape,
-                            modifier = if (c.isSeries) Modifier.focusRequester(playFocus) else Modifier,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.2f), contentColor = Color.White)) {
-                            Icon(if (vm.inMyList(c)) Icons.Rounded.Check else Icons.Rounded.Add, null); Spacer(Modifier.width(4.dp)); Text("Listem")
+                        info(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).padding(start = 48.dp, bottom = 40.dp))
+                    }
+                } else {
+                    Column {
+                        Box(Modifier.fillMaxWidth().aspectRatio(1.2f)) {
+                            SubcomposeAsyncImage(model = c.backdrop ?: c.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Background)))
                         }
-                        Button(onClick = { vm.details = null }, shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.2f), contentColor = Color.White)) {
-                            Icon(Icons.Rounded.Close, null); Spacer(Modifier.width(4.dp)); Text("Kapat")
-                        }
+                        info(Modifier.padding(horizontal = 16.dp))
                     }
                 }
             }
             if (c.isSeries) {
-                item { Spacer(Modifier.height(24.dp)); Text("Bölümler", style = MaterialTheme.typography.titleLarge, color = Color.White) }
+                item { Spacer(Modifier.height(24.dp)); Text("Bölümler", style = MaterialTheme.typography.titleLarge, color = Color.White,
+                    modifier = Modifier.padding(horizontal = if (wide) 48.dp else 16.dp)) }
                 val eps = vm.episodes
                 when {
                     vm.episodesError != null -> item { Text(vm.episodesError!!, color = Muted, modifier = Modifier.padding(top = 10.dp)) }
@@ -562,11 +647,11 @@ private fun DetailsOverlay(vm: MainViewModel, c: Channel, wide: Boolean) {
                         eps.forEachIndexed { i, ep ->
                             if (ep.group != lastSeason && ep.group != c.name) {
                                 lastSeason = ep.group
-                                item(key = "season_$i") { Text(ep.group, color = Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp)) }
+                                item(key = "season_$i") { Text(ep.group, color = Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = if (wide) 48.dp else 16.dp, top = 16.dp, bottom = 6.dp)) }
                             }
                             item(key = "ep_$i") {
                                 Row(
-                                    Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                    Modifier.fillMaxWidth().padding(horizontal = if (wide) 48.dp else 16.dp, vertical = 4.dp)
                                         .tvCard(outline = false, shape = RoundedCornerShape(8.dp)) { PlayerActivity.start(context, eps, i, dub = vm.shouldAutoDub(ep)) }
                                         .background(SurfaceColor).padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,

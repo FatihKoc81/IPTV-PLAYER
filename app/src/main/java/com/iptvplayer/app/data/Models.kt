@@ -25,6 +25,8 @@ data class Channel(
     val score: Double? = null,
     /** Özgün ad (Türkçe ad gösteriliyorsa) */
     val originalName: String? = null,
+    /** Tüm türler (TMDB); group yalnızca ilki. */
+    val genres: List<String> = emptyList(),
 ) {
     val isSeries: Boolean get() = url.startsWith("archive-series://") || url.startsWith("xtream-series://")
     val isVod: Boolean get() = kind == "movie" || isSeries || url.startsWith("archive://") || url.startsWith("youtube://") || url.startsWith("free://") || url.startsWith("free-tv://")
