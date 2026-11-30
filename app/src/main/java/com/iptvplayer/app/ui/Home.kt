@@ -269,7 +269,7 @@ private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onH
                 // Arama: yuvarlatılmış köşeli dikdörtgen, sola doğru geniş (sahip isteği 2026-11-30)
                 val box = RoundedCornerShape(12.dp)
                 Row(
-                    Modifier.width(if (wide) 180.dp else 110.dp)
+                    Modifier.width(if (wide) 180.dp else 110.dp).focusProperties { this.down = down }
                         .tvCard(outline = false, shape = box) { vm.searchOpen = true }
                         .background(Color.Black.copy(alpha = 0.35f)).border(1.dp, Color.White.copy(alpha = 0.35f), box)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -282,7 +282,7 @@ private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onH
                 }
             }
             item {
-                Box(Modifier.tvCard(outline = false, shape = CircleShape) { vm.startVoiceSearch() }.padding(8.dp)) {
+                Box(Modifier.focusProperties { this.down = down }.tvCard(outline = false, shape = CircleShape) { vm.startVoiceSearch() }.padding(8.dp)) {
                     Icon(Icons.Rounded.Mic, "Sesli ara", tint = Color.White)
                 }
             }
@@ -293,7 +293,8 @@ private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onH
                     color = if (sel) Color.Black else Color.White.copy(alpha = 0.85f),
                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
                     style = if (wide) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.tvCard(outline = false, shape = CircleShape) { vm.selectTab(t) }
+                    // Sekmeden aşağı ok: büyük filme / ilk kanala (kaydırılan sırada üst ayar çocuklara geçmiyor, her öğeye ayrı)
+                    modifier = Modifier.focusProperties { this.down = down }.tvCard(outline = false, shape = CircleShape) { vm.selectTab(t) }
                         .background(if (sel) Color.White.copy(alpha = 0.92f) else Color.Transparent)
                         .padding(horizontal = if (wide) 14.dp else 12.dp, vertical = if (wide) 8.dp else 6.dp),
                 )
