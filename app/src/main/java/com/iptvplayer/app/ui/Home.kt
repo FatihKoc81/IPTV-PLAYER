@@ -69,6 +69,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import kotlinx.coroutines.launch
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.key
@@ -114,8 +115,12 @@ fun App(vm: MainViewModel) {
             // Üst bar tamamen şeffaf ve içeriğin üstünde (sahip isteği 2026-11-30); tanıtım alanı barın altından başlar
             // Tanıtım kartı ekrana sığar: barın altında, altındaki sıranın başlığı görünür kalır
             val heroH = if (wide) maxHeight - navHeight(true) - 64.dp else (maxWidth - 24.dp) / 0.82f
-            TabContent(vm, wide, heroH)
-            TopNav(vm, wide, onSettings = { showSettings = true }, onHelp = { showHelp = true })
+            // Kumanda odağı: tanıtım kartının Oynat düğmesi (üst bardan aşağı basınca da buraya gelir)
+            val heroFocus = remember { FocusRequester() }
+            val heroReady = remember { mutableStateOf(false) }
+            TabContent(vm, wide, heroH, heroFocus, heroReady)
+            TopNav(vm, wide, onSettings = { showSettings = true }, onHelp = { showHelp = true },
+                down = if (heroReady.value && vm.details == null && !vm.searchOpen) heroFocus else FocusRequester.Default)
             if (vm.searchOpen) SearchOverlay(vm, wide)
             vm.details?.let { DetailsOverlay(vm, it, wide) }
         }
@@ -140,12 +145,12 @@ fun App(vm: MainViewModel) {
 }
 
 @Composable
-private fun TabContent(vm: MainViewModel, wide: Boolean, heroH: Dp) {
+private fun TabContent(vm: MainViewModel, wide: Boolean, heroH: Dp, heroFocus: FocusRequester, heroReady: androidx.compose.runtime.MutableState<Boolean>) {
     val open = vm.openPlaylist
     // Şeffaf barın altında kalmasın diye tanıtım alanı olmayan sayfalar bar yüksekliği kadar aşağıdan başlar
     val below = Modifier.fillMaxSize().padding(top = navHeight(wide))
     when {
-        open == null && (vm.tab == Tab.HOME || vm.tab == Tab.FILMS || vm.tab == Tab.SERIES) -> BrowsePage(vm, vm.tab, wide, heroH)
+        open == null && (vm.tab == Tab.HOME || vm.tab == Tab.FILMS || vm.tab == Tab.SERIES) -> BrowsePage(vm, vm.tab, wide, heroH, heroFocus, heroReady)
         else -> Box(below) {
             when (vm.tab) {
                 Tab.CATEGORIES -> if (open != null) ChannelsScreen(vm, open) else CategoriesPage(vm, wide)
@@ -199,9 +204,9 @@ private const val ROW_LIMIT = 20
 // ---------------------------------------------------------------- Üst menü
 
 @Composable
-private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onHelp: () -> Unit) {
+private fun TopNav(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, onHelp: () -> Unit, down: FocusRequester) {
     Row(
-        Modifier.fillMaxWidth()
+        Modifier.fillMaxWidth().focusProperties { this.down = down }
             .padding(horizontal = if (wide) 36.dp else 10.dp, vertical = if (wide) 14.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -304,7 +309,7 @@ private fun LogoMenu(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, o
 // ---------------------------------------------------------------- Göz atma sayfaları
 
 @Composable
-private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp) {
+private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, firstFocus: FocusRequester, heroReady: androidx.compose.runtime.MutableState<Boolean>) {
     val context = LocalContext.current
     val pad = if (wide) 36.dp else 12.dp
     val heroes = remember(vm.allFilms, vm.allSeries, kind) {
@@ -316,7 +321,9 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp) {
     }
     var heroIndex by remember(heroes) { mutableIntStateOf(0) }
     LaunchedEffect(heroes) { while (heroes.size > 1) { delay(10000); heroIndex = (heroIndex + 1) % heroes.size } }
-    val firstFocus = remember { FocusRequester() }
+    // Aşağı ok: tanıtım kartından ilk sıranın (En yüksek puanlı 1000 film / Yeni diziler) ilk kartına
+    val rowFocus = remember { FocusRequester() }
+    val rowReady = remember { mutableStateOf(false) }
     val open: (Channel) -> Unit = { vm.showDetails(it) }
     fun playLive(list: List<Channel>, i: Int) = PlayerActivity.start(context, list, i)
 
@@ -357,7 +364,8 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp) {
         contentPadding = PaddingValues(top = navHeight(wide), bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 22.dp else 16.dp)) {
         item {
             val hero = heroes.getOrNull(heroIndex)
-            if (hero != null) HeroCard(hero, wide, heroH, pad, firstFocus, dots = heroes.size to heroIndex,
+            if (hero != null) HeroCard(hero, wide, heroH, pad, firstFocus, down = if (rowReady.value) rowFocus else FocusRequester.Default,
+                onReady = { heroReady.value = it }, dots = heroes.size to heroIndex,
                 onPlay = { if (hero.isSeries) open(hero) else PlayerActivity.start(context, listOf(hero), 0, dub = vm.shouldAutoDub(hero)) },
                 onInfo = { open(hero) })
             else Box(Modifier.padding(horizontal = pad).fillMaxWidth().height(heroH).clip(RoundedCornerShape(16.dp)).background(SurfaceColor), contentAlignment = Alignment.Center) {
@@ -368,7 +376,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp) {
         vm.update?.let { u -> item { Box(Modifier.padding(horizontal = pad)) { UpdateCard(u.versionName, u.notes, vm.updateProgress) { vm.downloadAndInstall() } } } }
         // En yüksek puanlı 1000 film (puana göre sıralı); hemen altında "İzlemeye devam et"
         if (kind != Tab.SERIES && vm.topFilms.size >= 10) item {
-            ExpandRow("En yüksek puanlı 1000 film", vm.topFilms, wide, pad, numbered = true,
+            ExpandRow("En yüksek puanlı 1000 film", vm.topFilms, wide, pad, numbered = true, firstFocus = rowFocus, firstReady = rowReady,
                 onAll = { vm.openAll("En yüksek puanlı filmler", vm.topFilms) }, onOpen = open)
         }
         val recentFilms = vm.recentChannels.filter { it.isVod && !it.isSeries && !it.url.startsWith(ArchiveSource.SCHEME) }
@@ -409,7 +417,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp) {
                     onAll = { vm.openAll("Türk dizileri", tr, inTab = Tab.SERIES) }, onOpen = open) }
             }
             if (kind == Tab.SERIES) {
-                item(key = "fs_new") { ExpandRow("Yeni diziler", recentSeries.take(40), wide, pad,
+                item(key = "fs_new") { ExpandRow("Yeni diziler", recentSeries.take(40), wide, pad, firstFocus = rowFocus, firstReady = rowReady,
                     onAll = { vm.openAll("Yeni diziler", recentSeries, inTab = Tab.SERIES) }, onOpen = open) }
                 if (tr.size >= 4) item(key = "fs_tr") { ExpandRow("Türk dizileri", tr.take(40), wide, pad,
                     onAll = { vm.openAll("Türk dizileri", tr, inTab = Tab.SERIES) }, onOpen = open) }
@@ -433,12 +441,28 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp) {
             LiveRow("7/24 film kanalları", vm.homeMovieChannels, wide, pad) { i -> playLive(vm.homeMovieChannels, i) }
         }
     }
-    LaunchedEffect(heroes.isNotEmpty()) { runCatching { firstFocus.requestFocus() } }
+    // Seçici her girişte büyük filmde (Oynat): açılışta, sekme değişince ve uygulamaya geri dönünce (2026-11-30)
+    suspend fun focusHero() {
+        delay(350)
+        runCatching { listState.scrollToItem(0) }
+        runCatching { firstFocus.requestFocus() }
+    }
+    LaunchedEffect(heroes.isNotEmpty(), kind) { if (heroes.isNotEmpty()) focusHero() }
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner, heroes.isNotEmpty()) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && heroes.isNotEmpty() && vm.details == null && !vm.searchOpen) scope.launch { focusHero() }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
 }
 
 /** Büyük, yuvarlak köşeli tanıtım kartı. */
 @Composable
-private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: FocusRequester, dots: Pair<Int, Int>, onPlay: () -> Unit, onInfo: () -> Unit) {
+private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: FocusRequester, down: FocusRequester, onReady: (Boolean) -> Unit,
+                     dots: Pair<Int, Int>, onPlay: () -> Unit, onInfo: () -> Unit) {
+    androidx.compose.runtime.DisposableEffect(Unit) { onReady(true); onDispose { onReady(false) } }
     // Barın altında, yuvarlatılmış ince çerçeveli kart; resim kartı doldurur, yazılar ve düğmeler sol altta (sahip isteği 2026-11-30)
     val shape = RoundedCornerShape(16.dp)
     Box(Modifier.padding(horizontal = pad).fillMaxWidth().height(height).clip(shape).border(1.dp, Color.White.copy(alpha = 0.28f), shape)) {
@@ -459,7 +483,7 @@ private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: Focu
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f), maxLines = if (wide) 4 else 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.focusProperties { this.down = down }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onPlay, modifier = Modifier.focusRequester(focus), shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.95f), contentColor = Color.Black)) {
                     Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Oynat", fontWeight = FontWeight.Bold)
@@ -507,6 +531,7 @@ private fun GenreTile(name: String, wide: Boolean, count: Int? = null, onClick: 
 /** Kart sırası: TV'de odaklanan kart yataya genişler, altında bilgisi görünür. */
 @Composable
 private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp, numbered: Boolean = false,
+                      firstFocus: FocusRequester? = null, firstReady: androidx.compose.runtime.MutableState<Boolean>? = null,
                       onAll: (() -> Unit)? = null, onOpen: (Channel) -> Unit) {
     var focused by remember(list) { mutableIntStateOf(-1) }
     val h = if (wide) 200.dp else 160.dp
@@ -524,6 +549,7 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
         LazyRow(contentPadding = PaddingValues(horizontal = pad, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(if (numbered) 0.dp else 8.dp),
             verticalAlignment = Alignment.Bottom) {
             itemsIndexed(shown) { i, c ->
+                if (i == 0 && firstReady != null) androidx.compose.runtime.DisposableEffect(Unit) { firstReady.value = true; onDispose { firstReady.value = false } }
                 val expanded = wide && focused == i
                 val w by animateDpAsState(if (expanded) h * 16 / 9 else h * 2 / 3, label = "w")
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -537,6 +563,7 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                         Modifier.width(w).height(h)
                             .onFocusChanged { if (it.hasFocus) focused = i else if (focused == i) focused = -1 }
                             .then(if (onAll != null && i == shown.lastIndex) Modifier.focusProperties { right = allFocus } else Modifier)
+                            .then(if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier)
                             .tvCard(outline = false, shape = RoundedCornerShape(6.dp)) { onOpen(c) }
                             .background(SurfaceColor)
                     ) {
@@ -705,6 +732,18 @@ private fun SearchOverlay(vm: MainViewModel, wide: Boolean) {
     val fr = remember { FocusRequester() }
     val results = remember(vm.searchQuery, vm.allFilms, vm.allSeries) { vm.searchResults() }
     var listening by remember { mutableStateOf(false) }
+    // Sesli arama bitince klavye kapanır, seçici ilk sonuca gider (2026-11-30)
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val searchFocus = androidx.compose.ui.platform.LocalFocusManager.current
+    val firstResult = remember { FocusRequester() }
+    var voiceDone by remember { mutableIntStateOf(0) }
+    LaunchedEffect(voiceDone) {
+        if (voiceDone == 0) return@LaunchedEffect
+        keyboard?.hide()
+        searchFocus.clearFocus()
+        delay(300)
+        runCatching { firstResult.requestFocus() }
+    }
     fun speechIntent() = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
@@ -716,7 +755,7 @@ private fun SearchOverlay(vm: MainViewModel, wide: Boolean) {
     ) { r ->
         listening = false
         val text = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!text.isNullOrBlank()) vm.searchQuery = text
+        if (!text.isNullOrBlank()) { vm.searchQuery = text; voiceDone++ }
     }
     // Uygulama içi tanıma (2026-11-30): "İşlemi şunu kullanarak tamamla" penceresi ve başka uygulamanın mikrofon izni gerekmez
     val recognizer = remember {
@@ -743,7 +782,7 @@ private fun SearchOverlay(vm: MainViewModel, wide: Boolean) {
             }
             override fun onResults(p: android.os.Bundle?) {
                 listening = false
-                p?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { vm.searchQuery = it }
+                p?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { vm.searchQuery = it; voiceDone++ }
             }
             override fun onError(code: Int) {
                 listening = false
@@ -787,10 +826,11 @@ private fun SearchOverlay(vm: MainViewModel, wide: Boolean) {
         if (vm.searchQuery.trim().length >= 2 && results.isEmpty()) Text("Sonuç yok", color = Muted)
         LazyVerticalGrid(GridCells.Adaptive(if (wide) 150.dp else 104.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(results, key = { it.url }) { c ->
-                val vod = c.url.startsWith(ArchiveSource.SCHEME) || c.isSeries
-                if (vod) PosterCard(c, false, { vm.searchOpen = false; vm.showDetails(c) }, {})
-                else ChannelCard(c, false, { PlayerActivity.start(context, listOf(c), 0) }, {})
+            itemsIndexed(results, key = { _, c -> c.url }) { i, c ->
+                Box(if (i == 0) Modifier.focusRequester(firstResult) else Modifier) {
+                    if (c.isVod) PosterCard(c, false, { vm.searchOpen = false; vm.showDetails(c) }, {})
+                    else ChannelCard(c, false, { PlayerActivity.start(context, listOf(c), 0) }, {})
+                }
             }
         }
     }
