@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+# Derlemeler sırayla çalışır: son gönderimin sürümü en son yayınlanır ve "en son sürüm" o olur
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
