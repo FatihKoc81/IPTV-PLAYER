@@ -32,6 +32,8 @@ val Accent2 = Color(0xFFB20710)
 val AccentGradient = Brush.linearGradient(listOf(Accent1, Accent2))
 val BackgroundGradient = Brush.verticalGradient(listOf(Color(0xFF141414), Background))
 val Muted = Color(0xFFA3A3A3)
+/** Menü düğmelerinin mavi çerçevesi. */
+val MenuBlue = Color(0xFF3B82F6)
 
 private val colors = darkColorScheme(
     primary = Accent1,

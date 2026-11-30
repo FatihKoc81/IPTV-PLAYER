@@ -206,34 +206,29 @@ private fun LogoMenu(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, o
         }
         androidx.compose.material3.DropdownMenu(
             expanded = open, onDismissRequest = { open = false },
-            modifier = Modifier.background(Color(0xFF1C1C1E)).widthIn(min = 280.dp),
+            modifier = Modifier.background(Color(0xFF1C1C1E)).widthIn(min = 280.dp).padding(vertical = 4.dp),
         ) {
+            // Menü düğmeleri: yuvarlatılmış, mavi çerçeveli; yalnızca başlık (sahip isteği 2026-11-30)
+            val menuShape = RoundedCornerShape(14.dp)
             @Composable
-            fun entry(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, sub: String? = null, action: () -> Unit) {
+            fun entry(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, action: () -> Unit) {
                 androidx.compose.material3.DropdownMenuItem(
-                    leadingIcon = { Icon(icon, null, tint = Color.White) },
-                    text = {
-                        Column {
-                            Text(text, color = Color.White, fontWeight = FontWeight.SemiBold)
-                            sub?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
-                        }
-                    },
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp).clip(menuShape)
+                        .border(1.5.dp, MenuBlue, menuShape).background(MenuBlue.copy(alpha = 0.08f)),
+                    leadingIcon = { Icon(icon, null, tint = MenuBlue) },
+                    text = { Text(text, color = Color.White, fontWeight = FontWeight.SemiBold) },
                     onClick = { open = false; action() },
                 )
             }
             entry(Icons.Rounded.Home, "Ana Sayfa") { vm.selectTab(Tab.HOME) }
-            androidx.compose.material3.HorizontalDivider(color = GlassBorder)
-            entry(Icons.Rounded.SystemUpdate, "Güncellemeleri denetle", "Sürüm v${com.iptvplayer.app.update.Updater.currentName}") { vm.checkUpdate() }
-            androidx.compose.material3.HorizontalDivider(color = GlassBorder)
-            entry(Icons.Rounded.Login, "IPTV hesabı ekle (Xtream Codes)", "Sunucu, kullanıcı adı ve şifre ile giriş") { add = true }
-            entry(Icons.Rounded.PlaylistAdd, "M3U listesi ekle", "Adres ya da cihazdaki dosya") { add = false }
+            entry(Icons.Rounded.SystemUpdate, "Güncellemeleri denetle") { vm.checkUpdate() }
+            entry(Icons.Rounded.Login, "IPTV hesabı ekle (Xtream Codes)") { add = true }
+            entry(Icons.Rounded.PlaylistAdd, "M3U listesi ekle") { add = false }
             entry(Icons.Rounded.ViewList, "Listelerim ve hesaplarım") { vm.selectTab(Tab.LISTS) }
-            androidx.compose.material3.HorizontalDivider(color = GlassBorder)
-            entry(Icons.Rounded.Mic, "Dublaj sunucusu girişi", if (vm.dubConfig.isComplete) "Bağlı · ${vm.dubConfig.voice}" else "Kaggle kullanıcı adı ve API anahtarı", onSettings)
-            entry(Icons.Rounded.RecordVoiceOver, "Ses Stüdyosu", "Kendi sesini kaydet") { vm.openStudio() }
-            androidx.compose.material3.HorizontalDivider(color = GlassBorder)
-            entry(Icons.Rounded.Settings, "Ayarlar", "Ebeveyn denetimi, dublaj, güncelleme") { vm.settingsOpen = true; vm.settingsPage = null }
-            entry(Icons.Rounded.Info, "Yardım", null, onHelp)
+            entry(Icons.Rounded.Mic, "Dublaj sunucusu girişi", onSettings)
+            entry(Icons.Rounded.RecordVoiceOver, "Ses Stüdyosu") { vm.openStudio() }
+            entry(Icons.Rounded.Settings, "Ayarlar") { vm.settingsOpen = true; vm.settingsPage = null }
+            entry(Icons.Rounded.Info, "Yardım", onHelp)
         }
     }
     add?.let { x ->
