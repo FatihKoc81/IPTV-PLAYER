@@ -350,7 +350,7 @@ internal fun HelpDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                         "• Kanala uzun bas: menü (izle, dublajlı izle, favori).\n" +
                             "• İzlerken: kumandada YUKARI/AŞAĞI veya CH+/CH−, telefonda yukarı/aşağı kaydır.\n" +
                             "• 🎬 Film arşivi: Internet Archive'daki yasal, telif süresi dolmuş filmler.\n" +
-                            "• Dublaj: ⚙ Ayarlar'dan F-STUDIO (Colab) sunucusunu bağla, Ses Stüdyosu'nda sesini kaydet.",
+                            "• Dublaj: ⚙ Ayarlar → Dublaj ve Ses: Kaggle kullanıcı adı + API anahtarı gir, Ses Stüdyosu'nda sesini kaydet.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -603,6 +603,8 @@ private fun ChannelMenu(
     )
 }
 
+private const val KAGGLE_IDLE = com.iptvplayer.app.data.KaggleServer.IDLE_MINUTES
+
 @Composable
 internal fun DubSettingsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     val cur = vm.dubConfig
@@ -610,7 +612,10 @@ internal fun DubSettingsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     var url by remember { mutableStateOf(cur.url) }
     var pass by remember { mutableStateOf(cur.password) }
     var voice by remember { mutableStateOf(cur.voice) }
-    val config = DubConfig(pair.trim(), url.trim(), pass, voice.trim())
+    var kUser by remember { mutableStateOf(cur.kaggleUser) }
+    var kKey by remember { mutableStateOf(cur.kaggleKey) }
+    var advanced by remember { mutableStateOf(cur.kaggleUser.isBlank() && cur.pairCode.isNotBlank()) }
+    val config = DubConfig(pair.trim(), url.trim(), pass, voice.trim(), kUser.trim(), kKey.trim())
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -619,35 +624,60 @@ internal fun DubSettingsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     Text(
-                        "Google Colab'da F-STUDIO-IPTV not defterini çalıştır. Ekranda çıkan eşleşme kodunu ve şifreni buraya gir.",
+                        "Dublaj, senin ücretsiz Kaggle hesabının GPU'sunda yapılır (haftada ~30 saat). Kaggle kullanıcı adını ve " +
+                            "API anahtarını bir kez gir; sunucu gerektiğinde kendiliğinden açılır, kullanılmayınca $KAGGLE_IDLE dk sonra kapanır.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
                 item {
-                    OutlinedTextField(pair, { pair = it }, label = { Text("Eşleşme kodu") }, singleLine = true,
+                    Text(
+                        "Anahtar: kaggle.com → profil resmi → Settings → API → Create New Token. Hesap telefonla doğrulanmış olmalı.",
+                        style = MaterialTheme.typography.bodySmall, color = Muted,
+                    )
+                }
+                item {
+                    OutlinedTextField(kUser, { kUser = it }, label = { Text("Kaggle kullanıcı adı") }, singleLine = true,
                         modifier = Modifier.fillMaxWidth())
                 }
                 item {
-                    OutlinedTextField(url, { url = it }, label = { Text("ya da sunucu adresi (isteğe bağlı)") },
-                        singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                }
-                item {
-                    OutlinedTextField(pass, { pass = it }, label = { Text("Şifre") }, singleLine = true,
+                    OutlinedTextField(kKey, { kKey = it }, label = { Text("Kaggle API anahtarı") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth())
                 }
                 item {
-                    OutlinedButton(onClick = { vm.testDub(config) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Bağlan ve sesleri getir")
+                    TextButton(onClick = { advanced = !advanced }) {
+                        Text(if (advanced) "▾ Colab / elle bağlantı" else "▸ Colab / elle bağlantı (isteğe bağlı)")
+                    }
+                }
+                if (advanced) {
+                    item {
+                        OutlinedTextField(pair, { pair = it }, label = { Text("Eşleşme kodu") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth())
+                    }
+                    item {
+                        OutlinedTextField(url, { url = it }, label = { Text("ya da sunucu adresi (isteğe bağlı)") },
+                            singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                    }
+                    item {
+                        OutlinedTextField(pass, { pass = it }, label = { Text("Şifre") }, singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                item {
+                    OutlinedButton(onClick = { vm.testDub(config) }, modifier = Modifier.fillMaxWidth(),
+                        enabled = config.hasKaggle || config.canConnect) {
+                        Text(if (config.hasKaggle) "▶ Sunucuyu aç ve sesleri getir" else "Bağlan ve sesleri getir")
                     }
                 }
                 vm.dubTestMessage?.let { m -> item { Text(m, style = MaterialTheme.typography.bodySmall) } }
                 item {
                     Button(
                         onClick = { vm.saveDubConfig(config); onDismiss(); vm.openStudio() },
-                        enabled = (pair.isNotBlank() || url.isNotBlank()) && pass.isNotBlank(),
+                        enabled = config.hasKaggle || config.canConnect,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("🎙  Ses Stüdyosu: sesimi kaydet") }
                 }

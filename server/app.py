@@ -9,6 +9,8 @@ from __future__ import annotations
 import base64
 import os
 import secrets
+import threading
+import time
 from pathlib import Path
 
 import gradio as gr
@@ -26,11 +28,27 @@ PASSWORD = os.environ.get("F_STUDIO_PASS", "")
 PUBLIC_URL = os.environ.get("F_STUDIO_PUBLIC_URL", "")
 PAIR_CODE = os.environ.get("F_STUDIO_PAIR_CODE", "")
 
+IDLE_MIN = float(os.environ.get("F_STUDIO_IDLE_MIN") or 0)  # Kaggle: istek gelmezse kapan (GPU kotası)
+_last_request = [time.time()]
+
 api = FastAPI(title="F-STUDIO IPTV", docs_url="/api/docs", openapi_url="/api/openapi.json")
+
+
+def _idle_watch():
+    while True:
+        time.sleep(30)
+        if time.time() - _last_request[0] > IDLE_MIN * 60:
+            print(f"{IDLE_MIN:g} dk boyunca istek gelmedi, sunucu kapanıyor.", flush=True)
+            os._exit(0)
+
+
+if IDLE_MIN > 0:
+    threading.Thread(target=_idle_watch, daemon=True).start()
 
 
 @api.middleware("http")
 async def auth(request: Request, call_next):
+    _last_request[0] = time.time()
     if not PASSWORD:
         return await call_next(request)
     path = request.url.path
@@ -79,7 +97,55 @@ class SeekReq(BaseModel):
 @api.get("/api/health")
 def health():
     ok, msg = tts_engine.available()
-    return {"ok": True, "tts": ok, "message": msg}
+    return {"ok": True, "tts": ok, "message": msg, "idle_min": IDLE_MIN}
+
+
+class TtsReq(BaseModel):
+    text: str
+    voice: str
+    exaggeration: float = 0.5
+    cfg_weight: float = 0.5
+    speed: float = 1.0  # 1.0-1.6: satır süresine sığsın diye hızlandırma (perde bozulmaz)
+
+
+@api.post("/api/tts")
+def tts(req: TtsReq):
+    """Tek bir Türkçe cümleyi klon sesle okur (DublajTR "Benim sesim" bunu kullanır). WAV döner."""
+    import io
+    import wave
+
+    import numpy as np
+    text = req.text.strip()[:600]
+    if not text:
+        raise HTTPException(400, "Metin boş.")
+    try:
+        ref = vs.reference_path(req.voice)
+    except (KeyError, ValueError) as e:
+        raise HTTPException(404, str(e).strip("'\""))
+    try:
+        wav, sr = tts_engine.generate_array(text, ref, "tr", exaggeration=max(0.25, min(req.exaggeration, 1.5)),
+                                            cfg_weight=max(0.0, min(req.cfg_weight, 1.0)))
+    except Exception as e:
+        raise HTTPException(500, f"Seslendirme hatası: {e}")
+    speed = max(1.0, min(req.speed, 1.6))
+    if speed > 1.01:
+        from dubber import SR, resample, stretch
+        wav, sr = stretch(resample(wav.astype(np.float32), sr, SR), speed), SR
+    pcm = (np.clip(wav, -1, 1) * 32767).astype("<i2").tobytes()
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(pcm)
+    return Response(buf.getvalue(), media_type="audio/wav")
+
+
+@api.post("/api/stop")
+def stop():
+    """Uygulamadaki "Sunucuyu kapat": Kaggle GPU süresi boşa gitmesin."""
+    threading.Timer(1.0, lambda: os._exit(0)).start()
+    return {"ok": True}
 
 
 @api.get("/api/voices")

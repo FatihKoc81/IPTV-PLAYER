@@ -7,14 +7,29 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-/** F-STUDIO dublaj sunucusu (Colab) ayarları. */
+/** F-STUDIO dublaj sunucusu ayarları (Kaggle ya da Colab). */
 data class DubConfig(
     val pairCode: String = "",
     val url: String = "",
     val password: String = "",
     val voice: String = "",
+    val kaggleUser: String = "",
+    val kaggleKey: String = "",
 ) {
-    val isComplete get() = (pairCode.isNotBlank() || url.isNotBlank()) && password.isNotBlank() && voice.isNotBlank()
+    val hasKaggle get() = kaggleUser.isNotBlank() && kaggleKey.isNotBlank()
+    val canConnect get() = (pairCode.isNotBlank() || url.isNotBlank()) && password.isNotBlank()
+    val isComplete get() = canConnect && voice.isNotBlank()
+
+    /** Kaggle kullanılıyorsa eşleşme kodu ve şifreyi uygulama kendisi üretir. */
+    fun withGeneratedSecrets(): DubConfig {
+        if (!hasKaggle) return this
+        val rnd = java.security.SecureRandom()
+        fun token(n: Int) = (1..n).map { "abcdefghijkmnpqrstuvwxyz23456789"[rnd.nextInt(32)] }.joinToString("")
+        return copy(
+            pairCode = pairCode.ifBlank { "k" + token(11) },
+            password = password.ifBlank { token(20) },
+        )
+    }
 }
 
 data class DubVoice(val slug: String, val name: String, val ready: Boolean)
@@ -57,17 +72,32 @@ class DubClient(private val cfg: DubConfig) {
         return b
     }
 
-    private fun resolvePairCode(): String {
+    /** Eşleşme koduna [sinceEpochSec]'ten sonra yayınlanan adresi dener; sunucu cevap veriyorsa true. */
+    fun tryNewServer(sinceEpochSec: Long): Boolean {
+        val url = runCatching { resolvePairCode("$sinceEpochSec") }.getOrNull() ?: return false
+        base = url
+        return runCatching { health() }.isSuccess.also { if (!it) base = null }
+    }
+
+    fun health(): String = get("${baseUrl()}/api/health")
+
+    /** Sunucuyu kapatır (Kaggle GPU süresi boşa gitmesin). */
+    fun stop() {
+        post("${baseUrl()}/api/stop", JSONObject())
+        base = null
+    }
+
+    private fun resolvePairCode(since: String = "48h"): String {
         val code = cfg.pairCode.trim().lowercase()
         if (code.isEmpty()) throw IOException("Eşleşme kodu ya da sunucu adresi girilmemiş.")
-        val text = get("https://ntfy.sh/fstudio-${URLEncoder.encode(code, "UTF-8")}/json?poll=1&since=48h", auth = false)
+        val text = get("https://ntfy.sh/fstudio-${URLEncoder.encode(code, "UTF-8")}/json?poll=1&since=$since", auth = false)
         val url = text.lineSequence().filter { it.isNotBlank() }
             .mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
             .filter { it.optString("event") == "message" }
             .map { it.optString("message").trim() }
             .lastOrNull { it.startsWith("https://") }
         return url?.trimEnd('/')
-            ?: throw IOException("Bu eşleşme koduyla açık sunucu bulunamadı. Colab'da 2. hücre çalışıyor mu?")
+            ?: throw IOException(if (cfg.hasKaggle) "Dublaj sunucusu kapalı." else "Bu eşleşme koduyla açık sunucu bulunamadı. Colab'da 2. hücre çalışıyor mu?")
     }
 
     fun voices(): List<DubVoice> {
@@ -83,9 +113,11 @@ class DubClient(private val cfg: DubConfig) {
     fun createProfile(name: String): VoiceProfile =
         parseProfile(post("${baseUrl()}/api/voices", JSONObject().put("name", name).put("consent", true)))
 
-    fun uploadSample(slug: String, wav: java.io.File, note: String): VoiceProfile =
-        parseProfile(request("POST", "${baseUrl()}/api/voices/${enc(slug)}/samples?ext=wav&note=${enc(note)}",
-            null, true, wav.readBytes(), "audio/wav"))
+    fun uploadSample(slug: String, file: java.io.File, note: String): VoiceProfile {
+        val ext = file.extension.lowercase().ifBlank { "wav" }
+        return parseProfile(request("POST", "${baseUrl()}/api/voices/${enc(slug)}/samples?ext=${enc(ext)}&note=${enc(note)}",
+            null, true, file.readBytes(), if (ext == "wav") "audio/wav" else "application/octet-stream"))
+    }
 
     fun deleteSample(slug: String, id: String): VoiceProfile =
         parseProfile(request("DELETE", "${baseUrl()}/api/voices/${enc(slug)}/samples/${enc(id)}", null, true))
@@ -114,8 +146,8 @@ class DubClient(private val cfg: DubConfig) {
         )
     }
 
-    fun start(url: String, userAgent: String?, referrer: String?, positionSec: Double): DubStatus {
-        val body = JSONObject().put("url", url).put("voice", cfg.voice).put("position", positionSec)
+    fun start(url: String, userAgent: String?, referrer: String?, positionSec: Double, voice: String = cfg.voice): DubStatus {
+        val body = JSONObject().put("url", url).put("voice", voice).put("position", positionSec)
         userAgent?.let { body.put("user_agent", it) }
         referrer?.let { body.put("referrer", it) }
         return parse(post("${baseUrl()}/api/dub/start", body))
@@ -170,7 +202,7 @@ class DubClient(private val cfg: DubConfig) {
                 c.responseCode
             } catch (e: IOException) {
                 base = null
-                throw IOException("Dublaj sunucusuna ulaşılamadı. Colab açık mı? (${e.message})")
+                throw IOException(if (cfg.hasKaggle) "Dublaj sunucusu kapalı." else "Dublaj sunucusuna ulaşılamadı. Colab açık mı? (${e.message})")
             }
             val text = (if (code in 200..299) c.inputStream else c.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
             if (code == 401) throw IOException("Dublaj sunucusu şifresi hatalı.")

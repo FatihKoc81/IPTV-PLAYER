@@ -126,7 +126,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var studioBusy by mutableStateOf(false); private set
     var studioError by mutableStateOf<String?>(null)
 
-    val studioConnected get() = (dubConfig.pairCode.isNotBlank() || dubConfig.url.isNotBlank()) && dubConfig.password.isNotBlank()
+    val studioConnected get() = dubConfig.canConnect
+    var studioProgress by mutableStateOf<String?>(null); private set
+    private val voiceCache by lazy { com.iptvplayer.app.data.VoiceCache(getApplication()) }
 
     fun studioClient() = DubClient(dubConfig)
 
@@ -141,7 +143,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         studio {
-            val c = studioClient()
+            val c = com.iptvplayer.app.data.DubServer.ensure(getApplication(), dubConfig) { studioProgress = it }
+            studioProgress = null
+            dubConfig = store.dubConfig()
             val voices = c.voices()
             studioVoices = voices
             val slug = dubConfig.voice.ifBlank { voices.singleOrNull()?.slug ?: "" }
@@ -162,21 +166,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun uploadSample(file: File, note: String, done: () -> Unit) {
-        val slug = studioProfile?.slug ?: return
+        val profile = studioProfile ?: return
         studio {
-            studioProfile = studioClient().uploadSample(slug, file, note)
+            val p = studioClient().uploadSample(profile.slug, file, note)
+            p.added?.let { voiceCache.add(profile.slug, profile.name, file, note, it.id) }
+            p.referenceId?.let { voiceCache.setReference(profile.slug, it) }
+            studioProfile = p
             done()
         }
     }
 
+    /** Telefondaki bir ses dosyasını (wav/m4a/mp3) kayıt olarak ekler. */
+    fun importSample(uri: android.net.Uri, done: () -> Unit) {
+        val ctx = getApplication<Application>()
+        val name = runCatching {
+            ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull() ?: "kayit.wav"
+        val ext = name.substringAfterLast('.', "wav").lowercase().filter { it.isLetterOrDigit() }.take(5).ifBlank { "wav" }
+        val file = File(ctx.cacheDir, "ice-aktar.$ext")
+        runCatching { ctx.contentResolver.openInputStream(uri)?.use { i -> file.outputStream().use { i.copyTo(it) } } }
+            .onFailure { studioError = "Dosya okunamadı: ${it.message}"; return }
+        uploadSample(file, name.substringBeforeLast('.'), done)
+    }
+
     fun deleteSample(id: String) {
         val slug = studioProfile?.slug ?: return
-        studio { studioProfile = studioClient().deleteSample(slug, id) }
+        studio { studioProfile = studioClient().deleteSample(slug, id); voiceCache.remove(slug, id) }
     }
 
     fun makeReference(id: String) {
         val slug = studioProfile?.slug ?: return
-        studio { studioProfile = studioClient().setReference(slug, id) }
+        studio { studioProfile = studioClient().setReference(slug, id); voiceCache.setReference(slug, id) }
+    }
+
+    /** Kaggle sunucusunu açar (ya da açıksa bağlanır). */
+    fun startServer() {
+        saveDubConfig(dubConfig.withGeneratedSecrets())
+        loadStudio()
+    }
+
+    /** Sunucuyu kapatır: Kaggle GPU süresi boşa gitmesin. */
+    fun stopServer() = studio {
+        studioClient().stop()
+        studioVoices = null
+        studioProfile = null
+        studioProgress = "Sunucu kapatıldı."
     }
 
     private fun selectVoiceLocal(slug: String) {
@@ -192,6 +228,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { block() }
             } catch (e: Exception) {
                 studioError = e.message ?: e.javaClass.simpleName
+                studioProgress = null
             } finally {
                 studioBusy = false
             }
@@ -511,7 +548,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         store.setFavorites(favorites)
     }
 
-    fun saveDubConfig(c: DubConfig) {
+    fun saveDubConfig(c0: DubConfig) {
+        val c = c0.withGeneratedSecrets()
         dubConfig = c
         store.setDubConfig(c)
     }
@@ -522,10 +560,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         dubVoices = null
         viewModelScope.launch {
             try {
-                val client = DubClient(c)
-                val (url, voices) = withContext(Dispatchers.IO) { client.baseUrl() to client.voices() }
+                val cfg = c.withGeneratedSecrets()
+                if (cfg != c) saveDubConfig(cfg)
+                val (url, voices) = withContext(Dispatchers.IO) {
+                    val client = com.iptvplayer.app.data.DubServer.ensure(getApplication(), cfg) {
+                        viewModelScope.launch { dubTestMessage = it }
+                    }
+                    client.baseUrl() to client.voices()
+                }
                 dubVoices = voices
-                dubTestMessage = if (voices.isEmpty()) "Bağlandı ($url) ama hiç ses profili yok. Colab'daki kayıt ekranından sesini kaydet."
+                dubTestMessage = if (voices.isEmpty()) "Bağlandı ($url) ama hiç ses profili yok. Ses Stüdyosu'ndan sesini kaydet."
                 else "Bağlandı ✓  Ses seç:"
             } catch (e: Exception) {
                 dubTestMessage = "Hata: ${e.message}"

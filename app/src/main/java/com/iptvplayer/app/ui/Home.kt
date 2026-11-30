@@ -229,7 +229,7 @@ private fun LogoMenu(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, o
             entry(Icons.Rounded.PlaylistAdd, "M3U listesi ekle", "Adres ya da cihazdaki dosya") { add = false }
             entry(Icons.Rounded.ViewList, "Listelerim ve hesaplarım") { vm.selectTab(Tab.LISTS) }
             androidx.compose.material3.HorizontalDivider(color = GlassBorder)
-            entry(Icons.Rounded.Mic, "Dublaj sunucusu girişi", if (vm.dubConfig.isComplete) "Bağlı · ${vm.dubConfig.voice}" else "F-STUDIO eşleşme kodu ve şifre", onSettings)
+            entry(Icons.Rounded.Mic, "Dublaj sunucusu girişi", if (vm.dubConfig.isComplete) "Bağlı · ${vm.dubConfig.voice}" else "Kaggle kullanıcı adı ve API anahtarı", onSettings)
             entry(Icons.Rounded.RecordVoiceOver, "Ses Stüdyosu", "Kendi sesini kaydet") { vm.openStudio() }
             androidx.compose.material3.HorizontalDivider(color = GlassBorder)
             entry(Icons.Rounded.Settings, "Ayarlar", "Ebeveyn denetimi, dublaj, güncelleme") { vm.settingsOpen = true; vm.settingsPage = null }

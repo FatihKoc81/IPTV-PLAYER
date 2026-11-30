@@ -20,6 +20,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.iptvplayer.app.data.DubClient
+import com.iptvplayer.app.data.DubServer
 import com.iptvplayer.app.data.DubStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -171,13 +172,14 @@ class PlayerActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- Dublaj
     private fun startDub() {
-        val cfg = PlaylistStore(this).dubConfig()
+        val cfg0 = PlaylistStore(this).dubConfig()
+        val cfg = cfg0.withGeneratedSecrets().also { if (it != cfg0) PlaylistStore(this).setDubConfig(it) }
         if (!cfg.isComplete) {
-            showInfo("Dublaj ayarları eksik (⚙ Ayarlar)", sticky = true)
+            showInfo("Dublaj ayarları eksik (⚙ Ayarlar → Dublaj ve Ses)", sticky = true)
             dubMode = false
             return
         }
-        val client = DubClient(cfg)
+        var client = DubClient(cfg)
         dubClient = client
         val http = DefaultHttpDataSource.Factory()
             .setDefaultRequestProperties(mapOf("X-Api-Key" to client.password))
@@ -194,9 +196,15 @@ class PlayerActivity : ComponentActivity() {
         val ch = channels[index]
         dubPollJob = lifecycleScope.launch {
             try {
-                val pos = (resumeMs.coerceAtLeast(player?.currentPosition ?: 0L)) / 1000.0
                 val url = realUrl(ch)
-                dubStatus = withContext(Dispatchers.IO) { client.start(url, ch.userAgent, ch.referrer, pos) }
+                client = withContext(Dispatchers.IO) {
+                    DubServer.ensure(this@PlayerActivity, cfg) { msg -> runOnUiThread { showInfo("🎙 $msg", sticky = true) } }
+                }
+                dubClient = client
+                val voice = PlaylistStore(this@PlayerActivity).dubConfig().voice.ifBlank { cfg.voice }
+                val pos = (resumeMs.coerceAtLeast(player?.currentPosition ?: 0L)) / 1000.0
+                showInfo("🎙 Dublaj başlıyor…", sticky = true)
+                dubStatus = withContext(Dispatchers.IO) { client.start(url, ch.userAgent, ch.referrer, pos, voice) }
                 handler.post(dubSync)
                 var failures = 0
                 while (isActive) {

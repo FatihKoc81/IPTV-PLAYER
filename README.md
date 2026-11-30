@@ -43,20 +43,22 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 
 ## 🎙️ Kendi sesinle dublaj (F-STUDIO)
 Film ve dizileri **kendi klonlanmış sesinle Türkçe** izleyebilirsin. Ağır işi (yazıya dökme, çeviri, ses klonlama)
-ücretsiz Google Colab GPU'su yapar; uygulama oraya bağlanır.
+senin **ücretsiz Kaggle hesabının GPU'su** yapar (haftada ~30 saat); uygulama sunucuyu gerektiğinde kendisi açar.
 
-1. `server/F-STUDIO-IPTV.ipynb` dosyasını Google Colab'da aç (Dosya → Not defteri yükle), T4 GPU seç.
-2. 1. hücre: kurulum. 2. hücre: şifre yaz, çalıştır → bir link ve **eşleşme kodu** çıkar.
-3. Linki telefonda aç, **Kayıt** sekmesinde ses profilini oluştur, 2-3 tane 15-30 sn kayıt ekle.
-4. Uygulama → ⚙ Ayarlar → eşleşme kodu + şifre → "Bağlan ve sesleri getir" → sesini seç → Kaydet.
-5. Bir filme **uzun bas → Dublajlı izle**.
+1. kaggle.com'da hesap aç, telefonla doğrula. Profil → Settings → API → **Create New Token**.
+2. Uygulama → ⚙ Ayarlar → Dublaj ve Ses → Kaggle kullanıcı adı + API anahtarı → "Sunucuyu aç ve sesleri getir".
+   İlk açılış 10-15 dk sürer (paketler ve modeller kurulur); sunucu 20 dk kullanılmayınca kendiliğinden kapanır.
+3. **Ses Stüdyosu**'nda profil oluştur; 2-3 tane 15-30 sn kayıt yap ya da "📁 Telefondan ses dosyası ekle".
+   Kayıtlar telefonda da saklanır; sunucu her açılışta boş başladığı için uygulama onları kendisi yeniden yükler.
+4. Bir filme **uzun bas → Dublajlı izle**. Sunucu kapalıysa açılmasını bekler.
 
 Nasıl çalışır: video 60 sn'lik parçalara ayrılır. Her parçada konuşmalar Whisper ile yazıya dökülür,
 NLLB-200 ile Türkçeye çevrilir, Chatterbox ile senin sesinle okunur; orijinal müzik/efektler kısık sesle altta kalır.
-Parça hazır değilse video bekler. Dublajlanan parçalar Drive'da saklanır, aynı film tekrar işlenmez.
 
+- Uygulama Kaggle'da özel `fstudio-iptv` not defteri açar; not defteri bu depoyu indirip `server/kaggle_kernel.py`'ı çalıştırır.
+- Sunucunun her seferinde değişen adresi, eşleşme kodu üzerinden ntfy.sh ile bulunur (yalnızca adres paylaşılır, şifre değil).
 - Yalnızca süresi belli videolarda çalışır (film/dizi); canlı kanallarda çalışmaz.
-- Colab ücretsiz sürümü bir süre kullanılmazsa kapanır; 1. ve 2. hücreyi yeniden çalıştırman yeterli.
-- Eşleşme kodu, Colab'ın her seferinde değişen adresini uygulamaya iletmek için ntfy.sh'yi kullanır
-  (yalnızca adres paylaşılır, şifre değil). İstemezsen ayarlarda adresi elle gir.
-- Sunucu kodu `server/` klasöründe; değiştirince `python server/build_notebook.py` ile not defterini yeniden üret.
+- Colab hâlâ kullanılabilir: `server/F-STUDIO-IPTV.ipynb` + ayarlarda "Colab / elle bağlantı".
+- Sunucu kodu `server/` klasöründe; testler `cd server && python -m unittest test_server`;
+  değiştirince `python server/build_notebook.py` ile not defterini yeniden üret.
+- DublajTR (APEX) "Benim sesim" de aynı sunucunun `POST /api/tts` ucunu kullanır.

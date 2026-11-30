@@ -91,6 +91,7 @@ fun VoiceStudioScreen(vm: MainViewModel, openSettings: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = Muted)
             }
             if (vm.studioConnected) IconButton(onClick = { vm.loadStudio() }) { Icon(Icons.Default.Refresh, "Yenile", tint = Muted) }
+            if (vm.dubConfig.hasKaggle && vm.studioProfile != null) TextButton(onClick = { vm.stopServer() }) { Text("Sunucuyu kapat", color = Muted) }
         }
         if (vm.studioBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
 
@@ -98,6 +99,9 @@ fun VoiceStudioScreen(vm: MainViewModel, openSettings: () -> Unit) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxSize().padding(horizontal = 16.dp)) {
                 vm.studioError?.let {
                     Text("⚠️ $it", color = Bad, modifier = Modifier.padding(vertical = 8.dp))
+                }
+                vm.studioProgress?.let {
+                    Text("⏳ $it", color = Muted, modifier = Modifier.padding(vertical = 8.dp))
                 }
                 val profile = vm.studioProfile
                 when {
@@ -120,7 +124,7 @@ private fun NotConnected(openSettings: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Text("Önce dublaj sunucusuna bağlan", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text("Colab'da F-STUDIO not defterini çalıştır, ekrandaki eşleşme kodunu ve şifreni gir.",
+        Text("⚙ Ayarlar → Dublaj ve Ses: Kaggle kullanıcı adını ve API anahtarını gir. Sunucu senin Kaggle hesabında açılır.",
             color = Muted, textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
         Button(onClick = openSettings) { Text("Bağlantı ayarları") }
@@ -231,6 +235,9 @@ private fun Recorder(vm: MainViewModel, profile: VoiceProfile) {
         }
     }
     DisposableEffect(Unit) { onDispose { recorder?.stop(); stopPlayer() } }
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) vm.importSample(uri) { lastAdded = vm.studioProfile?.added }
+    }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
         // İlerleme
@@ -379,6 +386,11 @@ private fun Recorder(vm: MainViewModel, profile: VoiceProfile) {
                     IconButton(onClick = { vm.deleteSample(s.id) }) { Icon(Icons.Default.Delete, "Sil", tint = Muted) }
                 }
             }
+        }
+
+        item {
+            OutlinedButton(onClick = { pickFile.launch("audio/*") }, enabled = !vm.studioBusy && state != RecState.Recording,
+                modifier = Modifier.fillMaxWidth()) { Text("📁 Telefondan ses dosyası ekle (wav, m4a, mp3)") }
         }
 
         item {

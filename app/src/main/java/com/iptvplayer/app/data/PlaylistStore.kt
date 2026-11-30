@@ -233,11 +233,14 @@ class PlaylistStore(private val context: Context) {
         url = prefs.getString("dub_url", "")!!,
         password = prefs.getString("dub_pass", "")!!,
         voice = prefs.getString("dub_voice", "")!!,
+        kaggleUser = prefs.getString("dub_kaggle_user", "")!!,
+        kaggleKey = prefs.getString("dub_kaggle_key", "")!!,
     )
 
     fun setDubConfig(c: DubConfig) {
         prefs.edit().putString("dub_pair", c.pairCode.trim()).putString("dub_url", c.url.trim())
-            .putString("dub_pass", c.password).putString("dub_voice", c.voice.trim()).apply()
+            .putString("dub_pass", c.password).putString("dub_voice", c.voice.trim())
+            .putString("dub_kaggle_user", c.kaggleUser.trim()).putString("dub_kaggle_key", c.kaggleKey.trim()).apply()
     }
 
     private fun file(id: String) = File(dir, "$id.m3u")
