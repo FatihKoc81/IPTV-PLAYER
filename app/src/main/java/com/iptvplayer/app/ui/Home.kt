@@ -424,9 +424,17 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val navPx = with(density) { navHeight(wide).toPx() }
+    // Açılışta bazen sayfa kayık açılıyordu (TV ilk odağı bir sıraya verip sonra büyük filme dönünce iki kaydırma yarışıyordu):
+    // tek kaydırma işi var, yenisi eskisini iptal eder; büyük film seçiliyken sayfa hep en başta durur
+    var scrollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val heroHasFocus = remember { mutableStateOf(false) }
+    fun scrollTop() { scrollJob?.cancel(); scrollJob = scope.launch { listState.animateScrollToItem(0) } }
     val snap: (Float, Float) -> Unit = { y, h ->
         val bottom = listState.layoutInfo.viewportEndOffset.toFloat()
-        if (wide && (y < navPx - 1f || y + h > bottom + 1f)) scope.launch { listState.animateScrollBy(y - navPx) }
+        if (wide && !heroHasFocus.value && (y < navPx - 1f || y + h > bottom + 1f)) {
+            scrollJob?.cancel()
+            scrollJob = scope.launch { listState.animateScrollBy(y - navPx) }
+        }
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalRowSnap provides snap) {
     LazyColumn(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
@@ -440,7 +448,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
         contentPadding = PaddingValues(top = if (wide) 10.dp else navHeight(wide), bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 16.dp)) {
         item {
             val hero = heroes.getOrNull(heroIndex)
-            if (hero != null) HeroCard(hero, wide, heroH, pad, firstFocus, onFocused = { scope.launch { listState.animateScrollToItem(0) } }, down = if (rowReady.value) rowFocus else FocusRequester.Default,
+            if (hero != null) HeroCard(hero, wide, heroH, pad, firstFocus, onFocused = { f -> heroHasFocus.value = f; if (f) scrollTop() }, down = if (rowReady.value) rowFocus else FocusRequester.Default,
                 onReady = { heroReady.value = it }, dots = heroes.size to heroIndex,
                 onPlay = { if (hero.isSeries) open(hero) else PlayerActivity.start(context, listOf(hero), 0, dub = vm.shouldAutoDub(hero)) },
                 onInfo = { open(hero) })
@@ -522,8 +530,12 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
     // Seçici her girişte büyük filmde (Oynat): açılışta, sekme değişince ve uygulamaya geri dönünce (2026-11-30)
     suspend fun focusHero() {
         delay(350)
+        scrollJob?.cancel()
         runCatching { listState.scrollToItem(0) }
         runCatching { firstFocus.requestFocus() }
+        delay(400)
+        // geç gelen bir kaydırma sayfayı itmişse yeniden başa al
+        if (heroHasFocus.value && listState.firstVisibleItemScrollOffset + listState.firstVisibleItemIndex > 0) runCatching { listState.scrollToItem(0) }
     }
     LaunchedEffect(heroes.isNotEmpty(), kind) { if (heroes.isNotEmpty()) focusHero() }
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -538,7 +550,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
 
 /** Büyük, yuvarlak köşeli tanıtım kartı. */
 @Composable
-private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: FocusRequester, onFocused: () -> Unit, down: FocusRequester, onReady: (Boolean) -> Unit,
+private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: FocusRequester, onFocused: (Boolean) -> Unit, down: FocusRequester, onReady: (Boolean) -> Unit,
                      dots: Pair<Int, Int>, onPlay: () -> Unit, onInfo: () -> Unit) {
     androidx.compose.runtime.DisposableEffect(Unit) { onReady(true); onDispose { onReady(false) } }
     // Barın altında, yuvarlatılmış ince çerçeveli kart; resim kartı doldurur, yazılar ve düğmeler sol altta (sahip isteği 2026-11-30)
@@ -564,7 +576,7 @@ private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: Focu
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.focusProperties { this.down = down }.onFocusChanged { if (it.hasFocus) onFocused() }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.focusProperties { this.down = down }.onFocusChanged { onFocused(it.hasFocus) }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onPlay, modifier = Modifier.focusRequester(focus), shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.95f), contentColor = Color.Black)) {
                     Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Oynat", fontWeight = FontWeight.Bold)
@@ -639,7 +651,9 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
             itemsIndexed(shown) { i, c ->
                 if (i == 0 && firstReady != null) androidx.compose.runtime.DisposableEffect(Unit) { firstReady.value = true; onDispose { firstReady.value = false } }
                 val expanded = wide && focused == i
-                val w by animateDpAsState(if (expanded) h * 16 / 9 else h * 2 / 3, label = "w")
+                val poster = h * 2 / 3
+                val strip = if (numbered) poster / 2 else 0.dp
+                val w by animateDpAsState((if (expanded) h * 16 / 9 else poster) + strip, label = "w")
                 Row(verticalAlignment = Alignment.Bottom) {
                     Box(
                         Modifier.width(w).height(h)
@@ -652,6 +666,14 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                             .tvCard(outline = false, shape = RoundedCornerShape(6.dp)) { onOpen(c) }
                             .background(SurfaceColor)
                     ) {
+                        if (numbered) Column(
+                            Modifier.width(strip).fillMaxHeight().background(Brush.verticalGradient(listOf(Accent1, Accent2))),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text("TOP", color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            Text("1000", color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        }
+                        Box(Modifier.padding(start = strip).fillMaxSize()) {
                         SubcomposeAsyncImage(model = if (expanded) c.backdrop ?: c.logo else c.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                             error = { Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
                                 Text(displayTitle(c), color = Color.White, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 4) } })
@@ -667,6 +689,7 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                             modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(6.dp))
                                 .background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 7.dp, vertical = 2.dp))
                         else if (Lang.isForeign(c.language) && !com.iptvplayer.app.data.FreeSource.isFree(c.url)) Text("🎙", modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
+                        }
                     }
                 }
             }
