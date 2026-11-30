@@ -302,7 +302,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ağırlıklı puan (IMDb Top 250 formülü): v/(v+m)·R + m/(v+m)·C; m = 50 oy, C = 6,0. */
     private fun topRated(list: List<Channel>, limit: Int = 1000): List<Channel> =
-        list.filter { it.score != null }.sortedByDescending { c ->
+        // 1970 öncesi filmler bu listeye girmez (sahip isteği 2026-11-30)
+        list.filter { it.score != null && (it.year ?: 0) >= 1970 }.sortedByDescending { c ->
             val v = (c.votes ?: 0).toDouble(); val r = c.score ?: 0.0
             v / (v + 50) * r + 50 / (v + 50) * 6.0
         }.take(limit)
