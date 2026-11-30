@@ -268,6 +268,9 @@ val LocalFirstItemFocus = androidx.compose.runtime.staticCompositionLocalOf<Pair
 
 /** TV'de sıra kartlarının yüksekliği ve altındaki bilgi alanı. */
 private val ROW_CARD_TV = 124.dp
+/** TV: bir sırada görünen kart sayısı ve kartlar arası boşluk. */
+private const val ROW_VISIBLE = 8
+private val ROW_GAP_TV = 14.dp
 
 /** Bir sıraya odak gelince o sırayı üst barın hemen altına kaydırır (y: sıranın ekrandaki üst kenarı, piksel). */
 private val LocalRowSnap = androidx.compose.runtime.staticCompositionLocalOf<(Float, Float) -> Unit> { { _, _ -> } }
@@ -725,7 +728,11 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                       firstFocus: FocusRequester? = null, firstReady: androidx.compose.runtime.MutableState<Boolean>? = null,
                       onAll: (() -> Unit)? = null, onOpen: (Channel) -> Unit) {
     var focused by remember(list) { mutableIntStateOf(-1) }
-    val h = if (wide) ROW_CARD_TV else 160.dp
+    // TV: ekranda tam 8 kart; sağda ve solda eşit boşluk, kartlar arası eşit aralık (sahip isteği 2026-11-30)
+    val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+    val gap = if (wide) ROW_GAP_TV else 8.dp
+    val tvPoster = (screenW - pad * 2 - gap * (ROW_VISIBLE - 1)) / ROW_VISIBLE
+    val h = if (wide) tvPoster / 0.8f else 160.dp
     val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
     val rowScope = androidx.compose.runtime.rememberCoroutineScope()
     val snapRow = LocalRowSnap.current
@@ -736,7 +743,7 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
     val allFocus = remember { FocusRequester() }
     Column(Modifier.onGloballyPositioned { rowTop = it.positionInRoot().y; rowH = it.size.height.toFloat() }
         .onFocusChanged { if (it.hasFocus) snapRow(rowTop, rowH) }) {
-        Row(Modifier.fillMaxWidth().padding(start = pad, end = pad / 2), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = pad, end = if (wide) pad else pad / 2), verticalAlignment = Alignment.CenterVertically) {
             Text(if (numbered && wide) "🔥 $title" else title, style = if (wide) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
             // TV: kırmızı çerçeveli "Tümünü Gör ›"
@@ -746,13 +753,15 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                     .padding(horizontal = 16.dp, vertical = 6.dp))
         }
         // Seçilen kart sıranın başına kayar ve genişler, diğerleri dar kalır (sahip isteği 2026-11-30)
-        LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = pad, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // TV: sıra kenar boşluklarının içinde kalır (9. kart sağ boşluğa taşmaz); 6dp pay seçili kartın büyümesi için
+        LazyRow(state = rowState, modifier = if (wide) Modifier.padding(horizontal = pad - 6.dp) else Modifier,
+            contentPadding = PaddingValues(horizontal = if (wide) 6.dp else pad, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(gap),
             verticalAlignment = Alignment.Bottom) {
             itemsIndexed(shown) { i, c ->
                 if (i == 0 && firstReady != null) androidx.compose.runtime.DisposableEffect(Unit) { firstReady.value = true; onDispose { firstReady.value = false } }
                 val expanded = wide && focused == i
                 // TV: kartlar yuvarlak köşeli, ince çerçeveli; seçilen kart genişler (sahibin tasarımı 2026-11-30)
-                val poster = if (wide) h * 0.8f else h * 2 / 3
+                val poster = if (wide) tvPoster else h * 2 / 3
                 val w by animateDpAsState(if (expanded) h * 16 / 9 else poster, label = "w")
                 val cardShape = RoundedCornerShape(if (wide) 12.dp else 6.dp)
                 Row(verticalAlignment = Alignment.Bottom) {
