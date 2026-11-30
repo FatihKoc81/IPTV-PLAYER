@@ -113,7 +113,7 @@ fun App(vm: MainViewModel) {
         SettingsScreen(vm, openDubSettings = { showSettings = true }, openHelp = { showHelp = true })
     } else {
         BackHandler(enabled = vm.tab != Tab.HOME || vm.details != null || vm.searchOpen) { vm.back() }
-        BoxWithConstraints(Modifier.fillMaxSize().background(Background)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Background).onFocusChanged { TvFocus.anyFocus = it.hasFocus }) {
             val wide = maxWidth >= 720.dp
             // Üst bar tamamen şeffaf ve içeriğin üstünde (sahip isteği 2026-11-30); tanıtım alanı barın altından başlar
             // Tanıtım kartı ekrana sığar: barın altında, altındaki sıranın başlığı görünür kalır
@@ -123,6 +123,8 @@ fun App(vm: MainViewModel) {
             val heroFocus = remember { FocusRequester() }
             val heroReady = remember { mutableStateOf(false) }
             val firstItem = remember { FocusRequester() to mutableStateOf(false) }
+            TvFocus.fallback = firstItem.first
+            TvFocus.fallbackReady = { firstItem.second.value }
             androidx.compose.runtime.CompositionLocalProvider(LocalFirstItemFocus provides firstItem) {
                 TabContent(vm, wide, heroH, heroFocus, heroReady)
             }
@@ -212,6 +214,29 @@ private fun CategoryHeader(text: String) {
 
 /** Bir sırada gösterilen en çok kart; gerisi "Tümü"nde. */
 private const val ROW_LIMIT = 20
+
+/** Kumanda kurtarma: hiçbir öğe seçili değilken MainActivity buradan seçiciyi büyük filme ya da ilk sıraya koyar. */
+object TvFocus {
+    /** Uygulama içinde seçili bir öğe var mı. */
+    @Volatile var anyFocus = false
+    /** Büyük film (Oynat) ve ilk sıranın ilk kartı; ana sayfa açıkken dolu. */
+    var hero: FocusRequester? = null
+    var firstRow: FocusRequester? = null
+    var firstRowReady: () -> Boolean = { false }
+    /** Ekrandaki başka ızgara (Canlı TV vb.) ilk öğesi. */
+    var fallback: FocusRequester? = null
+    var fallbackReady: () -> Boolean = { false }
+
+    fun recover(down: Boolean): Boolean {
+        val target = when {
+            down && firstRowReady() -> firstRow
+            hero != null -> hero
+            fallbackReady() -> fallback
+            else -> null
+        } ?: return false
+        return runCatching { target.requestFocus(); true }.getOrDefault(false)
+    }
+}
 
 /** Kanal/film ızgarasının ilk kartı: üst bardan aşağı basınca seçici buraya gelir. */
 val LocalFirstItemFocus = androidx.compose.runtime.staticCompositionLocalOf<Pair<FocusRequester, androidx.compose.runtime.MutableState<Boolean>>> {
@@ -347,6 +372,10 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
     // Aşağı ok: tanıtım kartından ilk sıranın (En yüksek puanlı 1000 film / Yeni diziler) ilk kartına
     val rowFocus = remember { FocusRequester() }
     val rowReady = remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        TvFocus.hero = firstFocus; TvFocus.firstRow = rowFocus; TvFocus.firstRowReady = { rowReady.value }
+        onDispose { if (TvFocus.hero === firstFocus) { TvFocus.hero = null; TvFocus.firstRow = null; TvFocus.firstRowReady = { false } } }
+    }
     val open: (Channel) -> Unit = { vm.showDetails(it) }
     fun playLive(list: List<Channel>, i: Int) = PlayerActivity.start(context, list, i)
 

@@ -33,7 +33,22 @@ class MainActivity : ComponentActivity() {
             }
             return true
         }
+        // Kumanda (2026-11-30): ekranda hiçbir şey seçili değilken ok/OK tuşu boşa gitmesin;
+        // aşağı ok ilk sıranın ilk filmine, diğerleri büyük filmin Oynat düğmesine götürür
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && !com.iptvplayer.app.ui.TvFocus.anyFocus) {
+            val down = event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+            val nav = down || event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP || event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT ||
+                event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT || event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                event.keyCode == android.view.KeyEvent.KEYCODE_ENTER
+            if (nav && com.iptvplayer.app.ui.TvFocus.recover(down)) return true
+        }
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Pencere odağı gelince (açılış / geri dönüş) seçici büyük filme
+        if (hasFocus && !com.iptvplayer.app.ui.TvFocus.anyFocus) window.decorView.postDelayed({ com.iptvplayer.app.ui.TvFocus.recover(false) }, 200)
     }
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
