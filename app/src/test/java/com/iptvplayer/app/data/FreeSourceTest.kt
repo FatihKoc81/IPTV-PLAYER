@@ -20,7 +20,7 @@ class FreeSourceTest {
         assertEquals("https://image.tmdb.org/t/p/w342/a.jpg", c.logo)
         assertTrue(c.isVod)
         assertTrue(FreeSource.isFree(c.url))
-        assertTrue(c.description!!.startsWith("Ücretsiz izle: FOUND TV (reklamlı), Filmzie"))
+        assertEquals("FOUND TV (reklamlı), Filmzie", c.platforms)
         assertEquals("https://www.themoviedb.org/movie/12345/watch?locale=TR", FreeSource.watchPage(c))
     }
 
@@ -31,7 +31,7 @@ class FreeSourceTest {
         assertEquals("free-tv://777", s.url)
         assertEquals("show", s.kind)
         assertTrue(s.isVod && FreeSource.isFree(s.url))
-        assertTrue(s.description!!.startsWith("Ücretsiz izle: puhutv (reklamlı)"))
+        assertEquals("puhutv (reklamlı)", s.platforms)
         assertEquals("https://www.themoviedb.org/tv/777/watch?locale=TR", FreeSource.watchPage(s))
     }
 }

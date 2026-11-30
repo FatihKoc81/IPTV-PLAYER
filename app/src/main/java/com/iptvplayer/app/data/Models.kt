@@ -27,6 +27,13 @@ data class Channel(
     val originalName: String? = null,
     /** Tüm türler (TMDB); group yalnızca ilki. */
     val genres: List<String> = emptyList(),
+    /** Süre (dk; dizide bölüm süresi), oyuncular, yönetmen/yaratıcı, yaş sınırı, sezon sayısı, ücretsiz izlenen platformlar */
+    val runtime: Int? = null,
+    val cast: List<String> = emptyList(),
+    val directors: List<String> = emptyList(),
+    val age: String? = null,
+    val seasons: Int? = null,
+    val platforms: String? = null,
 ) {
     val isSeries: Boolean get() = url.startsWith("archive-series://") || url.startsWith("xtream-series://")
     val isVod: Boolean get() = kind == "movie" || isSeries || url.startsWith("archive://") || url.startsWith("youtube://") || url.startsWith("free://") || url.startsWith("free-tv://")

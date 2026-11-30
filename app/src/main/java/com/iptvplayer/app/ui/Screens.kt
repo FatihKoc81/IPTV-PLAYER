@@ -529,7 +529,14 @@ private fun ChannelGrid(list: List<Channel>, vm: MainViewModel, play: (Int) -> U
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         itemsIndexed(list, key = { i, c -> "$i|${c.url}" }) { i, c ->
-            ChannelCard(c, c.url in vm.favorites, onClick = { play(i) }, onLongClick = { menu(i) })
+            if (i == 0) {
+                // Üst bardan aşağı basınca seçici ilk kanala gelir (sahip isteği 2026-11-30)
+                val first = LocalFirstItemFocus.current
+                androidx.compose.runtime.DisposableEffect(Unit) { first.second.value = true; onDispose { first.second.value = false } }
+                Box(Modifier.focusRequester(first.first)) {
+                    ChannelCard(c, c.url in vm.favorites, onClick = { play(i) }, onLongClick = { menu(i) })
+                }
+            } else ChannelCard(c, c.url in vm.favorites, onClick = { play(i) }, onLongClick = { menu(i) })
         }
     }
 }

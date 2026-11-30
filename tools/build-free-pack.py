@@ -93,6 +93,30 @@ def main():
             # platform -> "free" (reklamsız) / "ads" (reklamlı)
             "w": f["p"],
         })
+    # Ayrıntılar: süre, oyuncular, yönetmen/yapımcı, Türkiye yaş sınırı (detay ekranında gösterilir)
+    def detail(it):
+        extra = "credits,content_ratings" if TV else "credits,release_dates"
+        d = get(f"{KIND}/{it['id']}", language="tr-TR", append_to_response=extra) or {}
+        if TV:
+            rt = (d.get("episode_run_time") or [None])[0]
+            boss = [c["name"] for c in d.get("created_by", [])][:2]
+            rating = next((r.get("rating") for r in (d.get("content_ratings") or {}).get("results", []) if r.get("iso_3166_1") == "TR"), None)
+            if d.get("number_of_seasons"): it["s"] = d["number_of_seasons"]
+        else:
+            rt = d.get("runtime")
+            boss = [c["name"] for c in (d.get("credits") or {}).get("crew", []) if c.get("job") == "Director"][:2]
+            rating = None
+            for r in (d.get("release_dates") or {}).get("results", []):
+                if r.get("iso_3166_1") in ("TR", "US"):
+                    c = next((x.get("certification") for x in r.get("release_dates", []) if x.get("certification")), None)
+                    if c and (rating is None or r["iso_3166_1"] == "TR"): rating = c
+        if rt: it["r"] = rt
+        cast = [c["name"] for c in (d.get("credits") or {}).get("cast", [])][:3]
+        if cast: it["c"] = cast
+        if boss: it["dr"] = boss
+        if rating: it["a"] = rating
+    with ThreadPoolExecutor(16) as ex:
+        list(ex.map(detail, items))
     items.sort(key=lambda x: -x["pop"])
     pack = {"img": "https://image.tmdb.org/t/p/", "region": REGION, "made": int(time.time()),
             "source": "TMDB + JustWatch", "items": items}

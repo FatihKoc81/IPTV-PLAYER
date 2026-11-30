@@ -66,6 +66,7 @@ object FreeSource {
             val where = platforms.joinToString(", ") { (p, m) -> if (m == "ads") "$p (reklamlı)" else p }
             val g = o.optJSONArray("g")
             val genres = if (g == null) emptyList() else List(g.length()) { g.optString(it) }
+            fun strings(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
             fun path(k: String) = o.optString(k).takeIf { it.isNotBlank() && it != "null" }
             Channel(
                 name = o.optString("t").ifBlank { "Film" },
@@ -79,10 +80,13 @@ object FreeSource {
                 originalName = path("o"),
                 genres = genres,
                 language = o.optString("l").ifBlank { null },
-                description = listOfNotNull(
-                    if (where.isNotBlank()) "Ücretsiz izle: $where" else null,
-                    path("d"),
-                ).joinToString("\n").ifBlank { null },
+                description = path("d"),
+                platforms = where.ifBlank { null },
+                runtime = o.optInt("r", 0).takeIf { it > 0 },
+                cast = strings("c"),
+                directors = strings("dr"),
+                age = path("a"),
+                seasons = o.optInt("s", 0).takeIf { it > 0 },
                 kind = if (scheme == TV_SCHEME) "show" else "movie",
             )
         }
