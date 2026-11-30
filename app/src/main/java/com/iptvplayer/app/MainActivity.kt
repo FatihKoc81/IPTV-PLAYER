@@ -48,7 +48,8 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         // Pencere odağı gelince (açılış / geri dönüş) seçici büyük filme
-        if (hasFocus && !com.iptvplayer.app.ui.TvFocus.anyFocus) window.decorView.postDelayed({ com.iptvplayer.app.ui.TvFocus.recover(false) }, 200)
+        if (hasFocus && vm.details == null && !vm.searchOpen && !vm.settingsOpen)
+            window.decorView.postDelayed({ com.iptvplayer.app.ui.TvFocus.recover(false) }, 250)
     }
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {

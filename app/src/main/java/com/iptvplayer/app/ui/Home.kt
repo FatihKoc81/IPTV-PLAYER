@@ -118,7 +118,8 @@ fun App(vm: MainViewModel) {
             // Üst bar tamamen şeffaf ve içeriğin üstünde (sahip isteği 2026-11-30); tanıtım alanı barın altından başlar
             // Tanıtım kartı ekrana sığar: barın altında, altındaki sıranın başlığı görünür kalır
             // TV: büyük film ve altındaki ilk sıra (başlık + kartlar) aynı ekrana sığar (sahip isteği 2026-11-30)
-            val heroH = if (wide) maxHeight - navHeight(true) - ROW_CARD_TV - 66.dp else (maxWidth - 24.dp) / 0.82f
+            // büyük film + ilk sıra (başlık ~36, kart, kart boşluğu 12, bilgi alanı, aralık 8) = ekranın tamamı
+            val heroH = if (wide) maxHeight - navHeight(true) - ROW_CARD_TV - ROW_INFO_TV - 56.dp else (maxWidth - 24.dp) / 0.82f
             // Kumanda odağı: tanıtım kartının Oynat düğmesi (üst bardan aşağı basınca da buraya gelir)
             val heroFocus = remember { FocusRequester() }
             val heroReady = remember { mutableStateOf(false) }
@@ -243,11 +244,12 @@ val LocalFirstItemFocus = androidx.compose.runtime.staticCompositionLocalOf<Pair
     FocusRequester() to androidx.compose.runtime.mutableStateOf(false)
 }
 
-/** TV'de sıra kartlarının yüksekliği. */
+/** TV'de sıra kartlarının yüksekliği ve altındaki bilgi alanı. */
 private val ROW_CARD_TV = 150.dp
+private val ROW_INFO_TV = 50.dp
 
 /** Bir sıraya odak gelince o sırayı üst barın hemen altına kaydırır (y: sıranın ekrandaki üst kenarı, piksel). */
-private val LocalRowSnap = androidx.compose.runtime.staticCompositionLocalOf<(Float) -> Unit> { {} }
+private val LocalRowSnap = androidx.compose.runtime.staticCompositionLocalOf<(Float, Float) -> Unit> { { _, _ -> } }
 
 // ---------------------------------------------------------------- Üst menü
 
@@ -407,7 +409,10 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val navPx = with(density) { navHeight(wide).toPx() }
-    val snap: (Float) -> Unit = { y -> if (wide) scope.launch { listState.animateScrollBy(y - navPx) } }
+    val snap: (Float, Float) -> Unit = { y, h ->
+        val bottom = listState.layoutInfo.viewportEndOffset.toFloat()
+        if (wide && (y < navPx - 1f || y + h > bottom + 1f)) scope.launch { listState.animateScrollBy(y - navPx) }
+    }
     androidx.compose.runtime.CompositionLocalProvider(LocalRowSnap provides snap) {
     LazyColumn(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
             if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -597,11 +602,12 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
     val rowScope = androidx.compose.runtime.rememberCoroutineScope()
     val snapRow = LocalRowSnap.current
     var rowTop by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var rowH by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     // Sırada en çok 20 kart; sonuncudan sağa basınca seçici "Tümü"ne geçer (sahip isteği 2026-11-30)
     val shown = if (onAll != null) list.take(ROW_LIMIT) else list
     val allFocus = remember { FocusRequester() }
-    Column(Modifier.onGloballyPositioned { rowTop = it.positionInRoot().y }
-        .onFocusChanged { if (it.hasFocus) snapRow(rowTop) }) {
+    Column(Modifier.onGloballyPositioned { rowTop = it.positionInRoot().y; rowH = it.size.height.toFloat() }
+        .onFocusChanged { if (it.hasFocus) snapRow(rowTop, rowH) }) {
         Row(Modifier.fillMaxWidth().padding(start = pad, end = pad / 2), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White,
                 modifier = Modifier.weight(1f).padding(vertical = 4.dp))
@@ -646,10 +652,11 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
             }
         }
         val f = shown.getOrNull(focused)
-        AnimatedVisibility(visible = wide && f != null) {
-            if (f != null) Column(Modifier.padding(horizontal = pad).widthIn(max = 720.dp)) {
-                Text(metaLine(f), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                cleanDescription(f.description)?.let { Text(it, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+        // TV: seçilen kartın bilgisi sabit yükseklikli alanda (odak gelince sıra büyüyüp sayfayı kaydırmaz)
+        if (wide) Column(Modifier.height(ROW_INFO_TV).padding(horizontal = pad).widthIn(max = 720.dp)) {
+            if (f != null) {
+                Text(metaLine(f), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                cleanDescription(f.description)?.let { Text(it, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
         }
     }
