@@ -300,6 +300,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Dublaj kuruluysa ve film Türkçe değilse otomatik dublajlı açılsın mı? */
     fun shouldAutoDub(c: Channel) = autoDub && dubConfig.isComplete && Lang.isForeign(c.language)
 
+    /** Ağırlıklı puan (IMDb Top 250 formülü): v/(v+m)·R + m/(v+m)·C; m = 50 oy, C = 6,0. */
+    private fun topRated(list: List<Channel>, limit: Int = 1000): List<Channel> =
+        list.filter { it.score != null }.sortedByDescending { c ->
+            val v = (c.votes ?: 0).toDouble(); val r = c.score ?: 0.0
+            v / (v + 50) * r + 50 / (v + 50) * 6.0
+        }.take(limit)
+
     private fun bayesRating(c: Channel): Double {
         c.score?.let { return it / 2 }
         val r = c.rating ?: return 0.0
@@ -321,6 +328,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Netflix tarzı göz atma
     var allFilms by mutableStateOf<List<Channel>>(emptyList()); private set
+    /** En yüksek puanlı 1000 film (TMDB puanı, oy sayısıyla ağırlıklı: az oylu 10/10'lar öne geçmez). */
+    var topFilms by mutableStateOf<List<Channel>>(emptyList()); private set
     var allSeries by mutableStateOf<List<Channel>>(emptyList()); private set
     var myList by mutableStateOf(store.myList()); private set
     var details by mutableStateOf<Channel?>(null)
@@ -370,6 +379,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 playlists = store.playlists()
                 allFilms = withContext(Dispatchers.IO) { com.iptvplayer.app.data.FreeSource.load(getApplication()) }
                 freeFilms = allFilms
+                topFilms = topRated(allFilms)
                 allSeries = catalog(ArchiveSource.SOURCE_SERIES, "Diziler")
                 homeFilms = allFilms.take(30)
                 homeGenres = allFilms.groupBy { it.group }.entries.sortedByDescending { it.value.size }.map { it.key to it.value.take(25) }

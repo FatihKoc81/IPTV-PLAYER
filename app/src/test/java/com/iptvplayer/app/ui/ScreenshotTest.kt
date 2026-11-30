@@ -281,7 +281,7 @@ class TvHomeShot : ScreenshotBase() {
         vm().loadCatalog()
         rule.waitUntil(8000) { rule.onAllNodesWithText("Oynat", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         save(rule.onRoot(), "13-tv-ana-sayfa")
-        rule.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().indices.firstNotNullOfOrNull { i -> runCatching { rule.onAllNodes(hasScrollToNodeAction())[i].performScrollToNode(hasText("En popüler 10 ücretsiz film")) }.getOrNull() }
+        rule.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().indices.firstNotNullOfOrNull { i -> runCatching { rule.onAllNodes(hasScrollToNodeAction())[i].performScrollToNode(hasText("En yüksek puanlı 1000 film")) }.getOrNull() }
         save(rule.onRoot(), "21-tumu-dugmesi")
         vm().openAll("Filmler", vm().allFilms, group = "Komedi"); rule.waitForIdle()
         save(rule.onRoot(), "22-kategori-tumu")

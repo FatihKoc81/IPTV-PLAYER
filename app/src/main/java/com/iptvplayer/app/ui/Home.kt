@@ -295,6 +295,11 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
                 items(vm.homeGenres.map { it.first }) { g -> GenreTile(g, wide) { vm.openGenre(g) } }
             }
         }
+        // En yüksek puanlı 1000 film (puana göre sıralı); hemen altında "İzlemeye devam et"
+        if (kind != Tab.SERIES && vm.topFilms.size >= 10) item {
+            ExpandRow("En yüksek puanlı 1000 film", vm.topFilms, wide, pad, numbered = true,
+                onAll = { vm.openAll("En yüksek puanlı filmler", vm.topFilms) }, onOpen = open)
+        }
         val recentFilms = vm.recentChannels.filter { it.isVod && !it.isSeries && !it.url.startsWith(ArchiveSource.SCHEME) }
         if (kind == Tab.HOME && recentFilms.isNotEmpty()) item {
             ExpandRow("İzlemeye devam et", recentFilms, wide, pad) { c ->
@@ -302,14 +307,8 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean) {
                 else PlayerActivity.start(context, listOf(c), 0)
             }
         }
-        if (kind != Tab.SERIES && vm.allFilms.size >= 10) item {
-            ExpandRow("En popüler 10 ücretsiz film", vm.allFilms.take(10), wide, pad, numbered = true,
-                onAll = { vm.openAll("Tüm filmler", vm.allFilms) }, onOpen = open)
-        }
         // YouTube'daki resmi tam filmler (Türkçe): en popülerler + türlere göre
         if (kind == Tab.HOME && vm.youtubeFilms.isNotEmpty()) {
-            item { ExpandRow("YouTube'da Türk filmleri", vm.youtubeFilms.take(30), wide, pad,
-                onAll = { vm.openAll("YouTube filmleri", vm.youtubeFilms) }, onOpen = open) }
             vm.youtubeFilms.groupBy { it.group }.entries.sortedByDescending { it.value.size }.forEach { (g, list) ->
                 if (list.size >= 4) item(key = "yt_$g") { ExpandRow("$g · YouTube", list.take(30), wide, pad,
                     onAll = { vm.openAll("YouTube filmleri", vm.youtubeFilms, group = g) }, onOpen = open) }
