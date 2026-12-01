@@ -656,7 +656,13 @@ internal fun DubSettingsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     OutlinedTextField(elKey, { elKey = it }, label = { Text("ElevenLabs API anahtarı (isteğe bağlı)") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        supportingText = { Text("Girersen dublaj önce ElevenLabs ile okunur; kota dolunca ücretsiz sese geçer.") },
+                        supportingText = {
+                            Text(when {
+                                kKey.trim().startsWith("sk_") -> "Dikkat: Kaggle alanında ElevenLabs anahtarı var; yerlerini değiştir."
+                                elKey.isNotBlank() && !elKey.trim().startsWith("sk_") -> "ElevenLabs anahtarları genelde \"sk_\" ile başlar; doğru anahtarı mı yazdın?"
+                                else -> "Girersen dublaj önce ElevenLabs ile okunur; kota dolunca ücretsiz sese geçer."
+                            }, color = if (kKey.trim().startsWith("sk_")) Accent1 else Color.Unspecified)
+                        },
                         modifier = Modifier.fillMaxWidth())
                 }
                 item {

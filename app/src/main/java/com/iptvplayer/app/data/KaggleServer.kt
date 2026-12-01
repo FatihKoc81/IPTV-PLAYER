@@ -75,8 +75,25 @@ object KaggleServer {
         else -> "Kaggle: $err"
     }
 
+    /** Anahtar alanlarının karışmasını yakalar (ElevenLabs anahtarı "sk_" ile başlar, Kaggle anahtarı KGAT_ ya da 32 haneli). */
+    fun keyProblem(cfg: DubConfig): String? {
+        val k = cfg.kaggleKey.trim()
+        return when {
+            k.startsWith("sk_") -> "Kaggle API anahtarı alanına ElevenLabs anahtarı yazılmış. Kaggle anahtarını (kaggle.com → Settings → API) " +
+                "Kaggle alanına, ElevenLabs anahtarını alttaki ElevenLabs alanına yaz."
+            k.isNotEmpty() && !k.startsWith("KGAT_") && !Regex("^[0-9a-fA-F]{32}$").matches(k) ->
+                "Kaggle API anahtarı biçimi tanınmadı. kaggle.com → Settings → API → \"Create New Token\" ile yeni anahtar al."
+            else -> null
+        }
+    }
+
     private fun check(cfg: DubConfig, code: Int, text: String) {
-        if (code == 401 || code == 403) throw IOException("Kaggle kullanıcı adı ya da API anahtarı hatalı.")
+        if (code == 401 || code == 403) {
+            keyProblem(cfg)?.let { throw IOException(it) }
+            val msg = runCatching { JSONObject(text).optString("message") }.getOrNull().orEmpty()
+            throw IOException("Kaggle girişi reddedildi (HTTP $code): kullanıcı adı ya da API anahtarı hatalı ya da süresi dolmuş." +
+                (if (msg.isNotBlank()) " Kaggle: $msg" else "") + " kaggle.com → Settings → API'den yeni anahtar alabilirsin.")
+        }
         if (code !in 200..299) {
             val msg = runCatching { JSONObject(text).optString("message") }.getOrNull().orEmpty()
             throw IOException(explain(msg.ifBlank { "HTTP $code" }))
