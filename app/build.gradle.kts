@@ -20,13 +20,28 @@ android {
         buildConfigField("String", "UPDATE_REPO", "\"$repo\"")
     }
 
-    signingConfigs {
-        // Repodaki anahtar: her derleme aynı imzayla çıkar, güncellemeler sorunsuz kurulur.
-        create("shared") {
-            storeFile = rootProject.file("keystore/app.keystore")
-            storePassword = "android"
-            keyAlias = "iptv"
-            keyPassword = "android"
+    // Signing credentials are supplied outside the repository.
+    val signingStorePath = providers.gradleProperty("RELEASE_STORE_FILE")
+        .orElse(providers.environmentVariable("RELEASE_STORE_FILE")).orNull
+    val signingStorePassword = providers.gradleProperty("RELEASE_STORE_PASSWORD")
+        .orElse(providers.environmentVariable("RELEASE_STORE_PASSWORD")).orNull
+    val signingKeyAlias = providers.gradleProperty("RELEASE_KEY_ALIAS")
+        .orElse(providers.environmentVariable("RELEASE_KEY_ALIAS")).orNull
+    val signingKeyPassword = providers.gradleProperty("RELEASE_KEY_PASSWORD")
+        .orElse(providers.environmentVariable("RELEASE_KEY_PASSWORD")).orNull
+
+    val hasReleaseSigning = !signingStorePath.isNullOrBlank() &&
+        !signingStorePassword.isNullOrBlank() && !signingKeyAlias.isNullOrBlank() &&
+        !signingKeyPassword.isNullOrBlank() && rootProject.file(signingStorePath).isFile
+
+    if (hasReleaseSigning) {
+        signingConfigs {
+            create("privateRelease") {
+                storeFile = rootProject.file(signingStorePath!!)
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+            }
         }
     }
 
@@ -35,10 +50,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("shared")
-        }
-        debug {
-            signingConfig = signingConfigs.getByName("shared")
+            // Without private signing inputs, Gradle produces an unsigned release APK.
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("privateRelease")
         }
     }
 
