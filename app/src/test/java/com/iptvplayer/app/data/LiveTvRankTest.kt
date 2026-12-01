@@ -9,6 +9,24 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LiveTvRankTest {
+
+    @Test
+    fun putsTurkishMovieChannelsFirst() {
+        val m3u = """#EXTM3U
+#EXTINF:-1 group-title="General",ATV (Turkiye)
+http://a/1.m3u8
+#EXTINF:-1 group-title="Movies",MovieSmart Turk
+http://a/2.m3u8
+#EXTINF:-1 group-title="Movies",Cine 1
+http://a/3.m3u8
+#EXTINF:-1 group-title="News",A Haber
+http://a/4.m3u8
+"""
+        val channels = LiveTv.channels(m3u)
+        assertEquals(listOf("Film", "Film", "Genel", "Haber"), channels.map { it.group })
+        assertEquals(listOf("MovieSmart Turk", "Cine 1", "ATV (Turkiye)", "A Haber"), channels.map { it.name })
+    }
+
     @Test
     fun sortsByViewership() {
         val m3u = """#EXTM3U
