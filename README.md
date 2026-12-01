@@ -73,6 +73,8 @@ NLLB-200 ile Türkçeye çevrilir, Chatterbox ile senin sesinle okunur; orijinal
 - Sunucunun her seferinde değişen adresi, eşleşme kodu üzerinden ntfy.sh ile bulunur (yalnızca adres paylaşılır, şifre değil).
 - Yalnızca süresi belli videolarda çalışır (film/dizi); canlı kanallarda çalışmaz.
 - Colab hâlâ kullanılabilir: `server/F-STUDIO-IPTV.ipynb` + ayarlarda "Colab / elle bağlantı".
+- **ElevenLabs (isteğe bağlı):** ⚙ Ayarlar → Dublaj ve Ses → "ElevenLabs API anahtarı". Girilirse sesin ElevenLabs'te
+  bir kez klonlanır ve dublaj onunla okunur; kota dolunca ücretsiz Chatterbox devam eder. Colab'da: `ELEVENLABS_API_KEY`.
 - Sunucu kodu `server/` klasöründe; testler `cd server && python -m unittest test_server`;
   değiştirince `python server/build_notebook.py` ile not defterini yeniden üret.
 - DublajTR (APEX) "Benim sesim" de aynı sunucunun `POST /api/tts` ucunu kullanır.
