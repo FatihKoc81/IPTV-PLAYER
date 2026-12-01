@@ -79,10 +79,10 @@ object LiveTv {
     /** Kanalın izlenme sırası (bilinmiyorsa null). */
     fun rank(c: Channel): Int? = trRank[rankKey(c.name)]
 
-    /** Ülkenin kanalları: kategoriler Türkçeleştirilir, aynı kanalın yayınları birleştirilir; en çok izlenenler önde. */
+    /** Türkiye canlı TV: önce Türkçe film kanalları, ardından diğer kanallar izlenme sırası ve ada göre. */
     fun channels(m3u: String): List<Channel> =
         M3uParser.mergeDuplicates(M3uParser.parse(m3u).map { it.copy(group = categoryTr(it.group)) })
-            .sortedWith(compareBy({ rank(it) ?: Int.MAX_VALUE }, { it.group == "Diğer" }, { it.name.lowercase() }))
+            .sortedWith(compareBy({ it.group != "Film" }, { rank(it) ?: Int.MAX_VALUE }, { it.group == "Diğer" }, { it.name.lowercase() }))
 
     /** Tüm ülkeler (iptv-org API); popülerler başta. */
     fun countries(): List<Country> {
