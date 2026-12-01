@@ -17,7 +17,9 @@ OUT = ARGS[0] if ARGS else ("free-tv.json.gz" if TV else "free.json.gz")
 TOKEN = os.environ.get("TMDB_TOKEN")
 API = "https://api.themoviedb.org/3/"
 REGION = "TR"
-MIN_YEAR = int(os.environ.get("MIN_YEAR", "1980"))
+MIN_DATE = os.environ.get("RELEASE_DATE_GTE", "1980-01-01")
+MAX_DATE = os.environ.get("RELEASE_DATE_LTE", "2100-12-31")
+LANGUAGE_PRIORITY = [x.strip().lower() for x in os.environ.get("LANGUAGE_PRIORITY", "tr,en").split(",") if x.strip()]
 # Shahid ve Crunchyroll'un reklamlı ücretsiz katmanı var; yalnızca "ads" kayıtları alınır (abonelik değil).
 # Ücretli platformlar: JustWatch bunları bazen "ücretsiz" (deneme/promosyon) diye işaretliyor; alınmaz.
 PAID = {"Netflix", "Amazon Prime Video", "Amazon Video", "Disney Plus", "Apple TV Store", "HBO Max", "MUBI", "TOD TV",
@@ -83,6 +85,7 @@ def main():
             "t": title(r),
             "o": orig(r) if orig(r) != title(r) else None,
             "y": int(date(r)[:4]) if date(r)[:4].isdigit() else None,
+            "rd": date(r) or None,
             "d": r.get("overview") or None,
             "p": r.get("poster_path"),
             "b": r.get("backdrop_path"),
@@ -118,11 +121,16 @@ def main():
         if rating: it["a"] = rating
     with ThreadPoolExecutor(16) as ex:
         list(ex.map(detail, items))
-    # 1980 öncesi yapımlar pakete girmez (sahip isteği 2026-12-01); yılı bilinmeyenler kalır
-    items = [i for i in items if (i["y"] or 9999) >= MIN_YEAR]
-    items.sort(key=lambda x: -x["pop"])
+    # Uygulama filtresi: yalnızca sağlayıcısı olan ve tarih aralığına uyan içerikler.
+    items = [i for i in items if i.get("rd") and MIN_DATE <= i["rd"] <= MAX_DATE and i.get("w")]
+    # Dil önceliği sıralamadır; Türkçe/İngilizce dışındaki diller katalogdan silinmez.
+    lang_rank = {lang: idx for idx, lang in enumerate(LANGUAGE_PRIORITY)}
+    items.sort(key=lambda x: (lang_rank.get((x.get("l") or "").lower(), len(lang_rank)), -x["pop"]))
     pack = {"img": "https://image.tmdb.org/t/p/", "region": REGION, "made": int(time.time()),
-            "source": "TMDB + JustWatch", "items": items}
+            "source": "TMDB + JustWatch",
+            "filter": {"media_types": [KIND], "release_date_gte": MIN_DATE, "release_date_lte": MAX_DATE,
+                       "language_priority": LANGUAGE_PRIORITY, "include_streamable_only": True, "include_free_sources": True},
+            "items": items}
     with gzip.open(OUT, "wt", encoding="utf-8") as fh:
         json.dump(pack, fh, ensure_ascii=False, separators=(",", ":"))
     recent = sum(1 for i in items if (i["y"] or 0) >= 2000)
