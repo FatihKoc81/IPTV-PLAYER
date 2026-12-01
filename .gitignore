@@ -9,3 +9,11 @@ captures/
 *.apk
 __pycache__/
 IPTV-Player-yedek-*.zip
+
+# Private Android release signing material
+keystore/
+*.keystore
+*.jks
+*.p12
+*.pfx
+key.properties
