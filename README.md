@@ -52,8 +52,18 @@ Uygulama film dosyası barındırmaz.
 ```
 APK: `app/build/outputs/apk/release/app-release.apk`
 
-> Not: `keystore/app.keystore` herkese açık bir imza anahtarıdır; amacı her derlemenin aynı imzayla
-> çıkıp güncellemelerin sorunsuz kurulmasıdır. Uygulamayı Play Store'a koyacaksanız kendi gizli anahtarınızı kullanın.
+## Release imzalama (GitHub Secrets)
+Release APK'sı için GitHub deposunda **Settings → Secrets and variables → Actions** bölümüne şu dört secret eklenir:
+
+- `RELEASE_KEYSTORE_BASE64`: JKS dosyasının Base64 metninin tamamı
+- `RELEASE_STORE_PASSWORD`: keystore parolası
+- `RELEASE_KEY_ALIAS`: `iptvplayer`
+- `RELEASE_KEY_PASSWORD`: anahtar parolası
+
+Actions iş akışı JKS dosyasını yalnızca derleme sırasında geçici olarak oluşturur; anahtar ve parolalar depoya yazılmaz.
+Eski depodaki imzalama anahtarı herkese açık kaldığı için güvenli kabul edilmemelidir. Yeni anahtarla imzalanan ilk APK,
+eski imzalı uygulamanın üzerine doğrudan kurulamayabilir; bir kez eski uygulamayı kaldırıp yenisini kurmanız gerekebilir.
+JKS dosyasını ve parolalarını güvenli bir yerde yedekleyin.
 
 ## 🎙️ Kendi sesinle dublaj (F-STUDIO)
 Film ve dizileri **kendi klonlanmış sesinle Türkçe** izleyebilirsin. Ağır işi (yazıya dökme, çeviri, ses klonlama)
