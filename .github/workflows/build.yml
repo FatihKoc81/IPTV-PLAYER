@@ -48,7 +48,9 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleRelease -PversionCode=$N -PupdateRepo=${{ github.repository }}
-          cp app/build/outputs/apk/release/app-release.apk IPTV-Player.apk
+          APK_PATH=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)
+          if [ -z "$APK_PATH" ]; then echo 'Release APK bulunamadı'; find app/build/outputs/apk -type f -print; exit 1; fi
+          cp "$APK_PATH" IPTV-Player.apk
           rm -rf app/keystore
 
       - name: APK'yı Actions çıktısı olarak yükle
