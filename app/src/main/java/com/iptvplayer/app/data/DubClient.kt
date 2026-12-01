@@ -15,6 +15,8 @@ data class DubConfig(
     val voice: String = "",
     val kaggleUser: String = "",
     val kaggleKey: String = "",
+    /** İsteğe bağlı ElevenLabs anahtarı: dublaj sunucusu sesini önce ElevenLabs ile okur (kota dolunca ücretsiz Chatterbox). */
+    val elevenKey: String = "",
 ) {
     val hasKaggle get() = kaggleUser.isNotBlank() && kaggleKey.isNotBlank()
     val canConnect get() = (pairCode.isNotBlank() || url.isNotBlank()) && password.isNotBlank()

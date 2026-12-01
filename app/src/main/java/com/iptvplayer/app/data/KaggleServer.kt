@@ -24,6 +24,8 @@ object KaggleServer {
             .put("F_STUDIO_PASS", cfg.password)
             .put("F_STUDIO_PAIR_CODE", cfg.pairCode.trim().lowercase())
             .put("F_STUDIO_IDLE_MIN", IDLE_MINUTES.toString())
+        // ElevenLabs anahtarı yalnızca kullanıcının kendi özel Kaggle not defterine gider
+        if (cfg.elevenKey.isNotBlank()) params.put("ELEVENLABS_API_KEY", cfg.elevenKey.trim())
         val p64 = Base64.encodeToString(params.toString().toByteArray(), Base64.NO_WRAP)
         return """
             |# F-STUDIO dublaj sunucusu (IPTV Player açtı). Sesler telefonda; boşta kalınca kendiliğinden kapanır.

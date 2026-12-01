@@ -619,8 +619,9 @@ internal fun DubSettingsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     var voice by remember { mutableStateOf(cur.voice) }
     var kUser by remember { mutableStateOf(cur.kaggleUser) }
     var kKey by remember { mutableStateOf(cur.kaggleKey) }
+    var elKey by remember { mutableStateOf(cur.elevenKey) }
     var advanced by remember { mutableStateOf(cur.kaggleUser.isBlank() && cur.pairCode.isNotBlank()) }
-    val config = DubConfig(pair.trim(), url.trim(), pass, voice.trim(), kUser.trim(), kKey.trim())
+    val config = DubConfig(pair.trim(), url.trim(), pass, voice.trim(), kUser.trim(), kKey.trim(), elKey.trim())
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -648,6 +649,14 @@ internal fun DubSettingsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     OutlinedTextField(kKey, { kKey = it }, label = { Text("Kaggle API anahtarı") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth())
+                }
+                item {
+                    // İsteğe bağlı ElevenLabs (2026-12-01): varsa sesin ElevenLabs'te klonlanır, kota dolunca ücretsiz Chatterbox
+                    OutlinedTextField(elKey, { elKey = it }, label = { Text("ElevenLabs API anahtarı (isteğe bağlı)") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        supportingText = { Text("Girersen dublaj önce ElevenLabs ile okunur; kota dolunca ücretsiz sese geçer.") },
                         modifier = Modifier.fillMaxWidth())
                 }
                 item {
