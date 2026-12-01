@@ -34,7 +34,7 @@ https://yayin-adresi/playlist.m3u8
 
 ## Ücretsiz platform filmleri (yasal)
 Ana sayfadaki "Ücretsiz platformlarda…" sıraları, Türkiye'de **yasal olarak ücretsiz** (reklamlı ya da reklamsız)
-izlenebilen ~3.400 filmdir (2.200'den fazlası 2000 sonrası). Veri TMDB'nin "nerede izlenir" bilgisinden (JustWatch) gelir;
+izlenebilen ~2.500 filmdir (1980 ve sonrası; 1980 öncesi yapımlar uygulamada yok). Veri TMDB'nin "nerede izlenir" bilgisinden (JustWatch) gelir;
 filme dokununca film, yayın hakkı olan platformda (JustWatch TV, Filmzie, Artiflix, FOUND TV, Cultpix…) açılır.
 Uygulama film dosyası barındırmaz.
 

@@ -17,6 +17,7 @@ OUT = ARGS[0] if ARGS else ("free-tv.json.gz" if TV else "free.json.gz")
 TOKEN = os.environ.get("TMDB_TOKEN")
 API = "https://api.themoviedb.org/3/"
 REGION = "TR"
+MIN_YEAR = int(os.environ.get("MIN_YEAR", "1980"))
 # Shahid ve Crunchyroll'un reklamlı ücretsiz katmanı var; yalnızca "ads" kayıtları alınır (abonelik değil).
 # Ücretli platformlar: JustWatch bunları bazen "ücretsiz" (deneme/promosyon) diye işaretliyor; alınmaz.
 PAID = {"Netflix", "Amazon Prime Video", "Amazon Video", "Disney Plus", "Apple TV Store", "HBO Max", "MUBI", "TOD TV",
@@ -117,6 +118,8 @@ def main():
         if rating: it["a"] = rating
     with ThreadPoolExecutor(16) as ex:
         list(ex.map(detail, items))
+    # 1980 öncesi yapımlar pakete girmez (sahip isteği 2026-12-01); yılı bilinmeyenler kalır
+    items = [i for i in items if (i["y"] or 9999) >= MIN_YEAR]
     items.sort(key=lambda x: -x["pop"])
     pack = {"img": "https://image.tmdb.org/t/p/", "region": REGION, "made": int(time.time()),
             "source": "TMDB + JustWatch", "items": items}

@@ -303,7 +303,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Ağırlıklı puan (IMDb Top 250 formülü): v/(v+m)·R + m/(v+m)·C; m = 50 oy, C = 6,0. */
     private fun topRated(list: List<Channel>, limit: Int = 1000): List<Channel> =
         // 1970 öncesi filmler bu listeye girmez (sahip isteği 2026-11-30)
-        list.filter { it.score != null && (it.year ?: 0) >= 1970 }.sortedByDescending { c ->
+        list.filter { it.score != null && (it.year ?: 0) >= MIN_YEAR }.sortedByDescending { c ->
             val v = (c.votes ?: 0).toDouble(); val r = c.score ?: 0.0
             v / (v + 50) * r + 50 / (v + 50) * 6.0
         }.take(limit)
@@ -380,11 +380,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // Archive.org eski film arşivi kaldırıldı (sahip isteği 2026-11-30); filmler = Türkiye'de ücretsiz platform filmleri
                 playlists.filter { it.source == ArchiveSource.SOURCE }.forEach { runCatching { store.delete(it) } }
                 playlists = store.playlists()
-                allFilms = withContext(Dispatchers.IO) { com.iptvplayer.app.data.FreeSource.load(getApplication()) }
+                // 1980 öncesi filmler uygulamada yok (sahip isteği 2026-12-01)
+                allFilms = withContext(Dispatchers.IO) { com.iptvplayer.app.data.FreeSource.load(getApplication()) }.filter { recentEnough(it) }
                 freeFilms = allFilms
                 topFilms = topRated(allFilms)
-                freeSeries = withContext(Dispatchers.IO) { com.iptvplayer.app.data.FreeSource.loadSeries(getApplication()) }
-                allSeries = catalog(ArchiveSource.SOURCE_SERIES, "Diziler")
+                freeSeries = withContext(Dispatchers.IO) { com.iptvplayer.app.data.FreeSource.loadSeries(getApplication()) }.filter { recentEnough(it) }
+                allSeries = catalog(ArchiveSource.SOURCE_SERIES, "Diziler").filter { recentEnough(it) }
                 homeFilms = allFilms.take(30)
                 homeGenres = genreRows(allFilms)
                 homeSeries = allSeries.take(30)
@@ -654,6 +655,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val RECENT = "🕘 Son izlenenler"
         const val BROKEN = "⚠ Bozuk yayınlar"
     }
+}
+
+/** Uygulamadaki en eski yapım yılı (sahip isteği 2026-12-01: "1980 öncesi film olmasın"). */
+const val MIN_YEAR = 1980
+
+/** Yılı (yoksa "1960'lar" gibi on yıl grubunu) 1980 ve sonrası mı; yılı bilinmeyenler kalır. */
+fun recentEnough(c: Channel): Boolean {
+    val y = c.year ?: Regex("^(\\d{4})'").find(c.group)?.groupValues?.get(1)?.toIntOrNull() ?: return true
+    return y >= MIN_YEAR
 }
 
 enum class Tab(val label: String) { HOME("Ana Sayfa"), SERIES("Diziler"), FILMS("Filmler"), LIVE("Canlı TV"), CATEGORIES("Kategoriler"), LISTS("Listem") }
