@@ -24,7 +24,7 @@ http://a/4.m3u8
 """
         val channels = LiveTv.channels(m3u)
         assertEquals(listOf("Film", "Film", "Genel", "Haber"), channels.map { it.group })
-        assertEquals(listOf("MovieSmart Turk", "Cine 1", "ATV (Turkiye)", "A Haber"), channels.map { it.name })
+        assertEquals(listOf("Cine 1", "MovieSmart Turk", "ATV (Turkiye)", "A Haber"), channels.map { it.name })
     }
 
     @Test
