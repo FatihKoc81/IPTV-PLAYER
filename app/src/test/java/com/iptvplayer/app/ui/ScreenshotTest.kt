@@ -24,8 +24,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.test.core.app.ApplicationProvider
@@ -322,7 +320,6 @@ class FilmsShot : ScreenshotBase() {
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
 class TvHomeShot : ScreenshotBase() {
     /** Kumanda: aşağı inip yukarı dönünce sayfa en başa döner (sahip videosu 2026-12-02). */
-    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test
     fun tvUpDownReturnsToTop() {
         seedCatalog()
@@ -332,13 +329,14 @@ class TvHomeShot : ScreenshotBase() {
         rule.mainClock.advanceTimeBy(1500); rule.waitForIdle()
         fun top() = rule.onAllNodesWithText("ÖNE ÇIKAN", substring = true, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top
         val start = top()
-        fun press(k: androidx.compose.ui.input.key.Key, n: Int) = repeat(n) {
-            rule.onRoot().performKeyInput { pressKey(k) }
+        fun press(k: Int, n: Int) = repeat(n) {
+            activity!!.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, k))
+            activity!!.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, k))
             rule.mainClock.advanceTimeBy(700); rule.waitForIdle()
         }
-        press(androidx.compose.ui.input.key.Key.DirectionDown, 3)
+        press(android.view.KeyEvent.KEYCODE_DPAD_DOWN, 3)
         val down = top()
-        press(androidx.compose.ui.input.key.Key.DirectionUp, 3)
+        press(android.view.KeyEvent.KEYCODE_DPAD_UP, 3)
         rule.mainClock.advanceTimeBy(1000); rule.waitForIdle()
         val end = top()
         println("UPDOWN start=$start down=$down end=$end")
