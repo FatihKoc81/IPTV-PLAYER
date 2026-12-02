@@ -66,13 +66,15 @@ abstract class ScreenshotBase {
             for (i in 1..12) append("#EXTINF:-1 group-title=\"${if (i % 2 == 0) "1950'ler" else "1960'lar"}\" views=\"${200000 * (13 - i)}\" desc=\"Bir ailenin çiftlikteki komik maceralarını anlatan klasik dizi.\",Klasik Dizi $i\narchive-series://s$i\n")
         }
         // Filmler: Türkiye'de ücretsiz platform filmleri paketi (taze; indirilmeye çalışılmaz)
+        val img = drawArt(ctx)
         val items = JSONArray()
         for (i in 1..16) items.put(JSONObject().put("id", 1000 + i).put("t", "Ücretsiz Film $i").put("y", 2000 + i)
+            .put("p", "/p$i.png").put("b", "/b${i % 4}.png")
             .put("d", "Küçük bir kasabada geçen gizemli bir hikâye: genç bir dedektif, kimsenin çözemediği bir vakanın peşine düşer.")
             .put("v", 6.5).put("n", 120).put("g", JSONArray().put(genres[i % genres.size].let { if (it == "Komedi") it else "Gerilim" }))
             .put("w", JSONObject().put("Filmzie", "free")))
         java.util.zip.GZIPOutputStream(File(ctx.filesDir, "free.json.gz").outputStream()).use {
-            it.write(JSONObject().put("items", items).toString().toByteArray())
+            it.write(JSONObject().put("img", img).put("items", items).toString().toByteArray())
         }
         val shows = JSONArray()
         for (i in 1..12) shows.put(JSONObject().put("id", 2000 + i).put("t", "Ücretsiz Dizi $i").put("y", 2016 + i % 8)
@@ -88,6 +90,42 @@ abstract class ScreenshotBase {
             .put(JSONObject().put("id", "s1").put("name", "Diziler").put("source", "archive:series").put("updatedAt", 1795000000000).put("count", 12))
         ctx.getSharedPreferences("iptv", Context.MODE_PRIVATE).edit().putString("playlists", arr.toString())
             .putInt("catver_archive:films", 99).putInt("catver_archive:series", 99).commit()
+    }
+
+    /** Ağsız ekran görüntüsü için çizilmiş afiş (w342/pN) ve geniş resimler (w1280/bN); döndürülen kök "img" önekidir. */
+    private fun drawArt(ctx: Context): String {
+        val root = File(ctx.filesDir, "art").apply { File(this, "w342").mkdirs(); File(this, "w1280").mkdirs() }
+        fun png(f: File, w: Int, h: Int, draw: (android.graphics.Canvas) -> Unit) {
+            val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); draw(Canvas(b))
+            f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val skies = listOf(intArrayOf(0xFF0B1A3D.toInt(), 0xFF3B4FA0.toInt(), 0xFFF08A3C.toInt()), intArrayOf(0xFF120822.toInt(), 0xFF6A2C8F.toInt(), 0xFFFF6A4D.toInt()),
+            intArrayOf(0xFF04161F.toInt(), 0xFF0F6E7A.toInt(), 0xFFE9C46A.toInt()), intArrayOf(0xFF1A0A0A.toInt(), 0xFF8C1C13.toInt(), 0xFFFFB347.toInt()))
+        skies.forEachIndexed { k, c ->
+            png(File(root, "w1280/b$k.png"), 1280, 720) { cv ->
+                val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                p.shader = android.graphics.LinearGradient(0f, 0f, 0f, 720f, c, floatArrayOf(0f, 0.55f, 0.85f), android.graphics.Shader.TileMode.CLAMP)
+                cv.drawRect(0f, 0f, 1280f, 720f, p); p.shader = null
+                p.color = 0x55FFFFFF; p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 34f
+                cv.drawCircle(700f, 330f, 210f, p); p.style = android.graphics.Paint.Style.FILL
+                p.color = 0xFF0A0A12.toInt()
+                val m = android.graphics.Path().apply { moveTo(0f, 720f); lineTo(0f, 560f); lineTo(220f, 470f); lineTo(420f, 590f); lineTo(640f, 500f)
+                    lineTo(880f, 610f); lineTo(1040f, 420f); lineTo(1280f, 560f); lineTo(1280f, 720f); close() }
+                cv.drawPath(m, p)
+                p.color = 0xFF1C1C2A.toInt(); cv.drawOval(860f, 170f, 1240f, 760f, p)
+                p.color = 0xFFE7B58F.toInt(); cv.drawOval(960f, 190f, 1140f, 420f, p)
+            }
+        }
+        for (i in 1..16) png(File(root, "w342/p$i.png"), 342, 513) { cv ->
+            val c = skies[i % 4]
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            p.shader = android.graphics.LinearGradient(0f, 0f, 0f, 513f, c[1], c[2], android.graphics.Shader.TileMode.CLAMP)
+            cv.drawRect(0f, 0f, 342f, 513f, p); p.shader = null
+            p.color = 0xFF0A0A12.toInt(); cv.drawOval(100f, 160f, 240f, 520f, p)
+            p.color = android.graphics.Color.WHITE; p.textSize = 40f; p.isFakeBoldText = true; p.textAlign = android.graphics.Paint.Align.CENTER
+            cv.drawText("FİLM $i", 171f, 470f, p)
+        }
+        return "file://" + root.absolutePath + "/"
     }
 
     protected fun vm() = androidx.lifecycle.ViewModelProvider(activity!!)[MainViewModel::class.java]
