@@ -498,6 +498,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
     // tek kaydırma işi var, yenisi eskisini iptal eder; büyük film seçiliyken sayfa hep en başta durur
     var scrollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val heroHasFocus = remember { mutableStateOf(false) }
+    val firstRowHasFocus = remember { mutableStateOf(false) }
     fun atTop() = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
     // 2026-12-02 (sahip videosu: aşağı inip yukarı çıkınca sayfa bir tık aşağıda kalıyordu, yukarı tuşu düzeltmiyordu):
     // odağın kendi "görünür yap" kaydırması bu animasyonu kesebiliyor; kesilirse kısa beklemeden sonra sayfa en başa atlanır
@@ -513,6 +514,13 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
         val dir = if (down) androidx.compose.ui.focus.FocusDirection.Down else androidx.compose.ui.focus.FocusDirection.Up
         // büyük film seçiliyken yukarı: sayfa başta değilse önce başa al
         if (!down && heroHasFocus.value && !atTop()) { scrollTop(); return true }
+        // ilk sıradan yukarı (2026-12-02 zıplama videosu): odak taşınınca TV önce yarım kaydırıyor, sonra başa sıçrıyordu;
+        // önce sayfa yumuşakça başa kayar, sonra Oynat seçilir (tam göründüğü için ek kaydırma olmaz)
+        if (!down && firstRowHasFocus.value && heroReady.value) {
+            scrollJob?.cancel()
+            scrollJob = scope.launch { runCatching { listState.animateScrollToItem(0) }; if (!atTop()) listState.scrollToItem(0); runCatching { firstFocus.requestFocus() } }
+            return true
+        }
         if (focusManager.moveFocus(dir)) return true
         val target = listState.firstVisibleItemIndex + if (down) 1 else -1
         if (target < 0) { listState.firstVisibleItemIndex.let { if (it == 0) scope.launch { listState.animateScrollToItem(0) } }; return false }
@@ -553,8 +561,9 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
         }
         // En yüksek puanlı 1000 film (puana göre sıralı); hemen altında "İzlemeye devam et"
         if (kind != Tab.SERIES && vm.topFilms.size >= 10) item {
+            Box(Modifier.onFocusChanged { firstRowHasFocus.value = it.hasFocus }) {
             ExpandRow("En yüksek puanlı 1000 film", vm.topFilms, wide, pad, numbered = true, firstFocus = rowFocus, firstReady = rowReady,
-                onAll = { vm.openAll("En yüksek puanlı filmler", vm.topFilms) }, onOpen = open)
+                onAll = { vm.openAll("En yüksek puanlı filmler", vm.topFilms) }, onOpen = open) }
         }
         // Güncelleme kartı ilk sıranın altında: büyük film ve ilk sıra ekrana sığsın
         vm.update?.let { u -> item { Box(Modifier.padding(horizontal = pad)) { UpdateCard(u.versionName, u.notes, vm.updateProgress) { vm.downloadAndInstall() } } } }
@@ -596,8 +605,9 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
                     onAll = { vm.openAll("Türk dizileri", tr, inTab = Tab.SERIES) }, onOpen = open) }
             }
             if (kind == Tab.SERIES) {
-                item(key = "fs_new") { ExpandRow("Yeni diziler", recentSeries.take(40), wide, pad, firstFocus = rowFocus, firstReady = rowReady,
-                    onAll = { vm.openAll("Yeni diziler", recentSeries, inTab = Tab.SERIES) }, onOpen = open) }
+                item(key = "fs_new") { Box(Modifier.onFocusChanged { firstRowHasFocus.value = it.hasFocus }) {
+                    ExpandRow("Yeni diziler", recentSeries.take(40), wide, pad, firstFocus = rowFocus, firstReady = rowReady,
+                    onAll = { vm.openAll("Yeni diziler", recentSeries, inTab = Tab.SERIES) }, onOpen = open) } }
                 if (tr.size >= 4) item(key = "fs_tr") { ExpandRow("Türk dizileri", tr.take(40), wide, pad,
                     onAll = { vm.openAll("Türk dizileri", tr, inTab = Tab.SERIES) }, onOpen = open) }
                 vm.freeSeries.groupBy { it.group }.entries.sortedByDescending { it.value.size }.forEach { (g, list) ->
