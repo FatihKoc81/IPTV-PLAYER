@@ -91,6 +91,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -128,7 +129,10 @@ fun App(vm: MainViewModel) {
             // TV: Netflix ölçüsü (1080p'de ~1776 × 840 piksel, ~2,1 : 1, ekranın %78'i); üst bar büyük filmin içinde,
             // altındaki sıranın üst kısmı görünür, aşağı basınca sıra yukarı kayar (sahip isteği 2026-11-30)
             // TV: büyük film ekranın üst %66'sı (üst bar içinde), altında "En yüksek puanlı" sırası tam görünür
-            val heroH = if (wide) maxHeight * 0.66f else (maxWidth - 24.dp) / 0.82f
+            // 2026-12-02 (sahip: "Açılışta tam ekran büyük filmi göstersin"): TV'de resim tüm ekranı kaplar; yazı ve düğmeler
+            // üst %64'te, ilk sıra resmin alt kısmının üstünde durur (heroH = yerleşim yüksekliği, resim maxHeight)
+            val heroH = if (wide) maxHeight * 0.64f else (maxWidth - 24.dp) / 0.82f
+            screenH = maxHeight
             // Kumanda odağı: tanıtım kartının Oynat düğmesi (üst bardan aşağı basınca da buraya gelir)
             val heroFocus = remember { FocusRequester() }
             val heroReady = remember { mutableStateOf(false) }
@@ -457,8 +461,8 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
         when (kind) {
             Tab.SERIES -> vm.freeSeries.take(8).ifEmpty { vm.allSeries.take(6) }
             Tab.FILMS -> vm.allFilms.drop(3).take(6)
-            else -> vm.allFilms.take(8).shuffled()
-        }.let { l -> l.filter { it.logo != null }.ifEmpty { l } }
+            else -> (vm.topFilms.take(20).filter { it.backdrop != null }.shuffled().take(6) + vm.allFilms.take(8).shuffled()).distinctBy { it.url }.take(8)
+        }.let { l -> (if (wide) l.filter { it.backdrop != null } else emptyList()).ifEmpty { l.filter { it.logo != null } }.ifEmpty { l } }
     }
     var heroIndex by remember(heroes) { mutableIntStateOf(0) }
     LaunchedEffect(heroes) { while (heroes.size > 1) { delay(10000); heroIndex = (heroIndex + 1) % heroes.size } }
@@ -625,6 +629,9 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
     }
 }
 
+/** TV ekran yüksekliği: büyük film resmi bu yükseklikte çizilir. */
+private var screenH = 0.dp
+
 /** Büyük, yuvarlak köşeli tanıtım kartı. */
 @Composable
 private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: FocusRequester, onFocused: (Boolean) -> Unit, down: FocusRequester, onReady: (Boolean) -> Unit,
@@ -633,7 +640,12 @@ private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: Focu
     // TV (sahibin tasarımı 2026-11-30): tam genişlik, üst bar resmin içinde; solda "ÖNE ÇIKAN", büyük ad, bilgi satırı,
     // kırmızı Oynat + Detaylar + Listeme Ekle; altta sayfa noktaları. Telefonda yuvarlak köşeli kart.
     val shape = RoundedCornerShape(16.dp)
-    Box(if (wide) Modifier.fillMaxWidth().height(height)
+    val full = screenH.takeIf { wide && it > height } ?: height
+    // TV: resim tam ekran (full) çizilir ama listede yalnız `height` yer kaplar; alttaki sıra resmin üstüne biner
+    Box(if (wide) Modifier.fillMaxWidth().layout { m, k ->
+            val p = m.measure(k.copy(minHeight = full.roundToPx(), maxHeight = full.roundToPx()))
+            layout(p.width, height.roundToPx()) { p.place(0, 0) }
+        }.height(full)
         else Modifier.padding(horizontal = pad).fillMaxWidth().height(height).clip(shape).border(1.dp, Color.White.copy(alpha = 0.28f), shape)) {
         androidx.compose.animation.Crossfade(targetState = if (wide) c.backdrop ?: c.logo else c.logo ?: c.backdrop, label = "hero") { img ->
             SubcomposeAsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
@@ -644,8 +656,9 @@ private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: Focu
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Background.copy(alpha = 0.92f), 0.3f to Background.copy(alpha = 0.55f), 0.6f to Color.Transparent)))
             // solda kırmızı ışıltı
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Accent1.copy(alpha = 0.28f), 0.12f to Color.Transparent)))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.2f to Color.Transparent, 0.62f to Color.Transparent, 1f to Background)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.16f to Color.Transparent, 0.5f to Color.Transparent, 0.78f to Background.copy(alpha = 0.7f), 1f to Background)))
         } else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
+        Box(Modifier.fillMaxWidth().height(height)) {
         Column(Modifier.align(Alignment.BottomStart).then(if (wide) Modifier.fillMaxWidth(0.62f) else Modifier.fillMaxWidth())
             .padding(start = if (wide) 56.dp else 16.dp, end = 16.dp, bottom = if (wide) 34.dp else 16.dp)) {
             if (wide) {
@@ -688,6 +701,7 @@ private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: Focu
                 Box(Modifier.width(if (k == dots.second) 22.dp else 8.dp).height(8.dp).clip(CircleShape)
                     .background(if (k == dots.second) Accent1 else Color.White.copy(alpha = 0.6f)))
             }
+        }
         }
         if (!wide) Row(Modifier.align(Alignment.TopEnd).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (Lang.isForeign(c.language) && !com.iptvplayer.app.data.FreeSource.isFree(c.url)) Badge("🎙 Türkçe dublaj")
