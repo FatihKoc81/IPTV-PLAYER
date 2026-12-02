@@ -492,8 +492,27 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val navPx = with(density) { navHeight(wide).toPx() }
+    // Açılışta bazen sayfa kayık açılıyordu (TV ilk odağı bir sıraya verip sonra büyük filme dönünce iki kaydırma yarışıyordu):
+    // tek kaydırma işi var, yenisi eskisini iptal eder; büyük film seçiliyken sayfa hep en başta durur
+    var scrollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val heroHasFocus = remember { mutableStateOf(false) }
+    fun atTop() = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+    // 2026-12-02 (sahip videosu: aşağı inip yukarı çıkınca sayfa bir tık aşağıda kalıyordu, yukarı tuşu düzeltmiyordu):
+    // odağın kendi "görünür yap" kaydırması bu animasyonu kesebiliyor; kesilirse kısa beklemeden sonra sayfa en başa atlanır
+    fun scrollTop() {
+        scrollJob?.cancel()
+        scrollJob = scope.launch {
+            try { listState.animateScrollToItem(0) } catch (e: kotlinx.coroutines.CancellationException) { if (!kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]!!.isActive) throw e }
+            delay(250)
+            if (!atTop()) listState.scrollToItem(0)
+        }
+    }
     fun vertical(down: Boolean): Boolean {
         val dir = if (down) androidx.compose.ui.focus.FocusDirection.Down else androidx.compose.ui.focus.FocusDirection.Up
+        // büyük film seçiliyken yukarı: sayfa başta değilse önce başa al
+        if (!down && heroHasFocus.value && !atTop()) { scrollTop(); return true }
         if (focusManager.moveFocus(dir)) return true
         val target = listState.firstVisibleItemIndex + if (down) 1 else -1
         if (target < 0) { listState.firstVisibleItemIndex.let { if (it == 0) scope.launch { listState.animateScrollToItem(0) } }; return false }
@@ -503,13 +522,6 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
         }
         return true
     }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val navPx = with(density) { navHeight(wide).toPx() }
-    // Açılışta bazen sayfa kayık açılıyordu (TV ilk odağı bir sıraya verip sonra büyük filme dönünce iki kaydırma yarışıyordu):
-    // tek kaydırma işi var, yenisi eskisini iptal eder; büyük film seçiliyken sayfa hep en başta durur
-    var scrollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val heroHasFocus = remember { mutableStateOf(false) }
-    fun scrollTop() { scrollJob?.cancel(); scrollJob = scope.launch { listState.animateScrollToItem(0) } }
     val snap: (Float, Float) -> Unit = { y, h ->
         val bottom = listState.layoutInfo.viewportEndOffset.toFloat()
         if (wide && !heroHasFocus.value && (y < navPx - 1f || y + h > bottom + 1f)) {

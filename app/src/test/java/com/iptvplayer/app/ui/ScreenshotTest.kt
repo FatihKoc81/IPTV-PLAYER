@@ -24,6 +24,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.test.core.app.ApplicationProvider
@@ -319,6 +321,29 @@ class FilmsShot : ScreenshotBase() {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
 class TvHomeShot : ScreenshotBase() {
+    /** Kumanda: aşağı inip yukarı dönünce sayfa en başa döner (sahip videosu 2026-12-02). */
+    @Test
+    fun tvUpDownReturnsToTop() {
+        seedCatalog()
+        launch()
+        vm().loadCatalog()
+        rule.waitUntil(8000) { rule.onAllNodesWithText("Oynat", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.mainClock.advanceTimeBy(1500); rule.waitForIdle()
+        fun top() = rule.onAllNodesWithText("ÖNE ÇIKAN", substring = true, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top
+        val start = top()
+        fun press(k: androidx.compose.ui.input.key.Key, n: Int) = repeat(n) {
+            rule.onRoot().performKeyInput { pressKey(k) }
+            rule.mainClock.advanceTimeBy(700); rule.waitForIdle()
+        }
+        press(androidx.compose.ui.input.key.Key.DirectionDown, 3)
+        val down = top()
+        press(androidx.compose.ui.input.key.Key.DirectionUp, 3)
+        rule.mainClock.advanceTimeBy(1000); rule.waitForIdle()
+        val end = top()
+        println("UPDOWN start=$start down=$down end=$end")
+        check(start != null && end == start) { "yukarı dönünce sayfa başta değil: start=$start down=$down end=$end" }
+    }
+
     @Test
     fun tvHome() {
         seedCatalog()
