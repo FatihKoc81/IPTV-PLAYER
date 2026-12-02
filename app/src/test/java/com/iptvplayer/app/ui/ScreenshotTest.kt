@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.test.core.app.ApplicationProvider
@@ -328,6 +329,9 @@ class TvHomeShot : ScreenshotBase() {
         rule.waitUntil(8000) { rule.onAllNodesWithText("Oynat", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.mainClock.advanceTimeBy(1500); rule.waitForIdle()
         fun top() = rule.onAllNodesWithText("ÖNE ÇIKAN", substring = true, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top
+        rule.onAllNodes(hasText("Oynat") and androidx.compose.ui.test.hasClickAction(), useUnmergedTree = false)[0]
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
         val start = top()
         fun press(k: Int, n: Int) = repeat(n) {
             activity!!.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, k))
