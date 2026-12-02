@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -684,14 +685,17 @@ private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: Focu
                     colors = ButtonDefaults.buttonColors(containerColor = Accent1, contentColor = Color.White)) {
                     Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Oynat", fontWeight = FontWeight.Bold)
                 }
-                Button(onClick = onInfo, shape = CircleShape,
+                if (wide) {
+                    // Detaylar + Listeme Ekle tek, köşeleri yuvarlatılmış düğme; arada logo ayıracı gibi ince çizgi (sahip isteği 2026-12-02)
+                    Row(Modifier.height(ButtonDefaults.MinHeight).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.16f)),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        SplitHalf(Icons.Rounded.Info, "Detaylar", onInfo)
+                        Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.3f)))
+                        SplitHalf(if (inList) Icons.Rounded.Check else Icons.Rounded.Add, if (inList) "Listemde" else "Listeme Ekle", onList)
+                    }
+                } else Button(onClick = onInfo, shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.16f), contentColor = Color.White)) {
                     Icon(Icons.Rounded.Info, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("Detaylar", fontWeight = FontWeight.SemiBold)
-                }
-                if (wide) Button(onClick = onList, shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.16f), contentColor = Color.White)) {
-                    Icon(if (inList) Icons.Rounded.Check else Icons.Rounded.Add, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp))
-                    Text(if (inList) "Listemde" else "Listeme Ekle", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -706,6 +710,18 @@ private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: Focu
         if (!wide) Row(Modifier.align(Alignment.TopEnd).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (Lang.isForeign(c.language) && !com.iptvplayer.app.data.FreeSource.isFree(c.url)) Badge("🎙 Türkçe dublaj")
         }
+    }
+}
+
+/** Birleşik düğmenin bir yarısı: kumandayla seçilince açık zemin. */
+@Composable
+private fun SplitHalf(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxHeight().background(if (focused) Color.White.copy(alpha = 0.3f) else Color.Transparent)
+        .onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(5.dp))
+        Text(text, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
     }
 }
 
