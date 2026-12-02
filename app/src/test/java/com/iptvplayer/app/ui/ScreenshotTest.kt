@@ -333,6 +333,8 @@ class TvHomeShot : ScreenshotBase() {
             activity!!.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, k))
             activity!!.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, k))
             rule.mainClock.advanceTimeBy(700); rule.waitForIdle()
+            val f = rule.onAllNodes(androidx.compose.ui.test.isFocused(), useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()
+            println("UPDOWN key=$k top=${top()} focus=${f?.boundsInRoot} ${f?.config}")
         }
         press(android.view.KeyEvent.KEYCODE_DPAD_DOWN, 3)
         val down = top()
