@@ -2,6 +2,9 @@ name: Ekran görüntüsü
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ccr-21a108c2-hycclw]
+    paths-ignore: [ekran-goruntuleri/**]
 
 permissions:
   contents: write
