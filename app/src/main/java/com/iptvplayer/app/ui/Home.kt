@@ -661,7 +661,7 @@ private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: Focu
         } else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
         Box(Modifier.fillMaxWidth().height(height)) {
         Column(Modifier.align(Alignment.BottomStart).then(if (wide) Modifier.fillMaxWidth(0.62f) else Modifier.fillMaxWidth())
-            .padding(start = if (wide) 56.dp else 16.dp, end = 16.dp, bottom = if (wide) 31.5.dp else 16.dp)) {
+            .padding(start = if (wide) 56.dp else 16.dp, end = 16.dp, bottom = if (wide) 24.dp else 16.dp)) {
             if (wide) {
                 Text("👑  ÖNE ÇIKAN", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, letterSpacing = 1.sp)
                 Spacer(Modifier.height(4.dp))
@@ -700,7 +700,7 @@ private fun HeroCard(c: Channel, wide: Boolean, height: Dp, pad: Dp, focus: Focu
                 }
             }
         }
-        if (wide && dots.first > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 11.5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        if (wide && dots.first > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             repeat(dots.first) { k ->
                 Box(Modifier.width(if (k == dots.second) 22.dp else 8.dp).height(8.dp).clip(CircleShape)
