@@ -322,6 +322,7 @@ class FilmsShot : ScreenshotBase() {
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
 class TvHomeShot : ScreenshotBase() {
     /** Kumanda: aşağı inip yukarı dönünce sayfa en başa döner (sahip videosu 2026-12-02). */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test
     fun tvUpDownReturnsToTop() {
         seedCatalog()
