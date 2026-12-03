@@ -499,11 +499,15 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
     var scrollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val heroHasFocus = remember { mutableStateOf(false) }
     val firstRowHasFocus = remember { mutableStateOf(false) }
+    // 2026-12-03 (sahip videosu: açılışta sayfa aşağı kayıp sonra başa sıçrıyordu): kumandaya basılmadan önce gelen
+    // ilk odak (TV bazen ilk sırayı seçiyor) sayfayı kaydırmaz; büyük filme anında (animasyonsuz) dönülür
+    val userMoved = remember { mutableStateOf(false) }
     fun atTop() = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
     // 2026-12-02 (sahip videosu: aşağı inip yukarı çıkınca sayfa bir tık aşağıda kalıyordu, yukarı tuşu düzeltmiyordu):
     // odağın kendi "görünür yap" kaydırması bu animasyonu kesebiliyor; kesilirse kısa beklemeden sonra sayfa en başa atlanır
     fun scrollTop() {
         scrollJob?.cancel()
+        if (!userMoved.value) { scrollJob = scope.launch { listState.scrollToItem(0) }; return }
         scrollJob = scope.launch {
             try { listState.animateScrollToItem(0) } catch (e: kotlinx.coroutines.CancellationException) { if (!kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]!!.isActive) throw e }
             delay(250)
@@ -532,7 +536,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
     }
     val snap: (Float, Float) -> Unit = { y, h ->
         val bottom = listState.layoutInfo.viewportEndOffset.toFloat()
-        if (wide && !heroHasFocus.value && (y < navPx - 1f || y + h > bottom + 1f)) {
+        if (wide && userMoved.value && !heroHasFocus.value && (y < navPx - 1f || y + h > bottom + 1f)) {
             scrollJob?.cancel()
             scrollJob = scope.launch { listState.animateScrollBy(y - navPx) }
         }
@@ -540,6 +544,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
     androidx.compose.runtime.CompositionLocalProvider(LocalRowSnap provides snap) {
     LazyColumn(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
             if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            userMoved.value = true
             when (e.key) {
                 androidx.compose.ui.input.key.Key.DirectionDown -> vertical(true)
                 androidx.compose.ui.input.key.Key.DirectionUp -> vertical(false)
@@ -561,7 +566,10 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
         }
         // En yüksek puanlı 1000 film (puana göre sıralı); hemen altında "İzlemeye devam et"
         if (kind != Tab.SERIES && vm.topFilms.size >= 10) item {
-            Box(Modifier.onFocusChanged { firstRowHasFocus.value = it.hasFocus }) {
+            Box(Modifier.onFocusChanged {
+                firstRowHasFocus.value = it.hasFocus
+                if (it.hasFocus && !userMoved.value && heroReady.value) scope.launch { listState.scrollToItem(0); runCatching { firstFocus.requestFocus() } }
+            }) {
             ExpandRow("En yüksek puanlı 1000 film", vm.topFilms, wide, pad, numbered = true, firstFocus = rowFocus, firstReady = rowReady,
                 onAll = { vm.openAll("En yüksek puanlı filmler", vm.topFilms) }, onOpen = open) }
         }
@@ -605,7 +613,10 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
                     onAll = { vm.openAll("Türk dizileri", tr, inTab = Tab.SERIES) }, onOpen = open) }
             }
             if (kind == Tab.SERIES) {
-                item(key = "fs_new") { Box(Modifier.onFocusChanged { firstRowHasFocus.value = it.hasFocus }) {
+                item(key = "fs_new") { Box(Modifier.onFocusChanged {
+                firstRowHasFocus.value = it.hasFocus
+                if (it.hasFocus && !userMoved.value && heroReady.value) scope.launch { listState.scrollToItem(0); runCatching { firstFocus.requestFocus() } }
+            }) {
                     ExpandRow("Yeni diziler", recentSeries.take(40), wide, pad, firstFocus = rowFocus, firstReady = rowReady,
                     onAll = { vm.openAll("Yeni diziler", recentSeries, inTab = Tab.SERIES) }, onOpen = open) } }
                 if (tr.size >= 4) item(key = "fs_tr") { ExpandRow("Türk dizileri", tr.take(40), wide, pad,
