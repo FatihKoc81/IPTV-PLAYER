@@ -47,8 +47,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // 2026-12-03: TV'de 1.0.73/74 hiç açılmadı (ekranda hiçbir şey olmadı); küçültme (R8) kapalı, test edilen kodla aynı
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Without private signing inputs, Gradle produces an unsigned release APK.
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("privateRelease")
