@@ -591,13 +591,6 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
                     onAll = { vm.openGenre(genre) }, onOpen = open) }
             }
         }
-        // Netflix / HBO Max: yalnız üyeliği açık platformlar (Ayarlar → Üyelikler)
-        vm.streamRows.forEach { (p, films, shows) ->
-            if (kind != Tab.SERIES && films.size >= 4) item(key = "st_f_${p.key}") { ExpandRow("${p.label} filmleri", films.take(40), wide, pad,
-                onAll = { vm.openAll("${p.label} filmleri", films) }, onOpen = open) }
-            if (kind != Tab.FILMS && shows.size >= 4) item(key = "st_s_${p.key}") { ExpandRow("${p.label} dizileri", shows.take(40), wide, pad,
-                onAll = { vm.openAll("${p.label} dizileri", shows, inTab = Tab.SERIES) }, onOpen = open) }
-        }
         // YouTube filmleri artık yukarıdaki tür sıralarında (2026-12-03); ayrı "· YouTube" sıraları tekrar olurdu
         // Türkiye'de ücretsiz platformlarda (Filmzie, JustWatch TV, Artiflix…) yasal olarak izlenen filmler
         if (kind != Tab.SERIES && vm.freeFilms.isNotEmpty()) {

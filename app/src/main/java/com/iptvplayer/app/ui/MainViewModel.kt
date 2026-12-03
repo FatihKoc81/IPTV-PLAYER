@@ -331,8 +331,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var streamAll: List<Channel> = emptyList()
     var memberships by mutableStateOf(store.memberships() ?: com.iptvplayer.app.data.StreamSource.Platform.values()
         .filter { com.iptvplayer.app.data.StreamSource.installed(app, it) }.map { it.key }.toSet().also { store.setMemberships(it) }); private set
-    /** Üyeliği açık platformların filmleri/dizileri; platform -> (filmler, diziler). */
-    var streamRows by mutableStateOf<List<Triple<com.iptvplayer.app.data.StreamSource.Platform, List<Channel>, List<Channel>>>>(emptyList()); private set
 
     fun isMember(p: com.iptvplayer.app.data.StreamSource.Platform) = p.key in memberships
     /** Üyelik kapanınca o platformun içerikleri her yerden kalkar; açılınca geri gelir. */
@@ -349,20 +347,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun applyStream() {
         val shown = streamAll.filterNot(::hiddenStream)
-        streamRows = com.iptvplayer.app.data.StreamSource.Platform.values().filter(::isMember).map { p ->
-            val mine = shown.filter { it.platforms == p.label }
-            Triple(p, mine.filter { it.kind != "show" }, mine.filter { it.kind == "show" })
-        }.filter { it.second.isNotEmpty() || it.third.isNotEmpty() }
         streamFilms = shown.filter { it.kind != "show" }
         streamSeries = shown.filter { it.kind == "show" }
+        composeCatalog()
+    }
+
+    /** Netflix / HBO Max ayrı sıra değil: normal tür sıralarına ve en yüksek puanlı 1000 filme karışır (sahip 2026-12-03). */
+    private fun composeCatalog() {
+        allFilms = interleave(youtubeFilms.filterNot { isBroken(it) }, streamFilms.filter { recentEnough(it) })
+        topFilms = topRated(allFilms)
+        homeFilms = allFilms.take(30)
+        homeGenres = genreRows(allFilms)
+        freeSeries = streamSeries.filter { recentEnough(it) }
+    }
+
+    /** İki listeyi sırayla karıştırır (a1, b1, a2, b2…), kalanlar sona. */
+    private fun interleave(a: List<Channel>, b: List<Channel>): List<Channel> {
+        val out = ArrayList<Channel>(a.size + b.size)
+        for (i in 0 until maxOf(a.size, b.size)) { a.getOrNull(i)?.let(out::add); b.getOrNull(i)?.let(out::add) }
+        return out.distinctBy { it.url }
     }
     var streamFilms by mutableStateOf<List<Channel>>(emptyList()); private set
     var streamSeries by mutableStateOf<List<Channel>>(emptyList()); private set
 
-    private fun loadStream() = viewModelScope.launch {
-        streamAll = runCatching { withContext(Dispatchers.IO) { com.iptvplayer.app.data.StreamSource.load(getApplication()) } }.getOrDefault(emptyList())
-        applyStream()
-    }
     var recentChannels by mutableStateOf(store.recentChannels().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) || hiddenStream(it) }); private set
 
     // ---- Netflix tarzı göz atma
@@ -422,15 +429,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // 2026-12-03 (sahip: "tıklayınca başka siteye yönlendiriyor, iptal et; uygulama içinden açıyorsa açsın"):
                 // TMDB/JustWatch platform filmleri ve dizileri kaldırıldı; filmler = uygulama içinde oynayan YouTube filmleri
                 if (youtubeFilms.isEmpty()) youtubeFilms = runCatching { withContext(Dispatchers.IO) { com.iptvplayer.app.data.YoutubeSource.load(getApplication()) } }.getOrDefault(emptyList())
-                allFilms = youtubeFilms.filterNot { isBroken(it) }
                 freeFilms = emptyList()
-                topFilms = topRated(allFilms)
-                freeSeries = emptyList()
+                if (streamAll.isEmpty()) streamAll = runCatching { withContext(Dispatchers.IO) { com.iptvplayer.app.data.StreamSource.load(getApplication()) } }.getOrDefault(emptyList())
+                applyStream()
                 allSeries = catalog(ArchiveSource.SOURCE_SERIES, "Diziler").filter { recentEnough(it) }
-                homeFilms = allFilms.take(30)
-                homeGenres = genreRows(allFilms)
                 homeSeries = allSeries.take(30)
-                if (streamAll.isEmpty()) loadStream()
             } catch (e: Exception) {
                 message = "Katalog yüklenemedi: ${e.message}"
             } finally {
