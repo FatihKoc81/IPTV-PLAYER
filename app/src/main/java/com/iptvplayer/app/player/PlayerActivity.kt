@@ -523,9 +523,8 @@ class PlayerActivity : ComponentActivity() {
             }
             // Ücretsiz platform filmleri (Filmzie, JustWatch TV…) yayın hakkı olan platformda açılır
             list.getOrNull(index)?.takeIf { FreeSource.isFree(it.url) }?.let {
-                PlaylistStore(context).addRecentChannel(it)
-                if (!FreeSource.open(context, it)) android.widget.Toast.makeText(context,
-                    "Bu cihazda tarayıcı yok. Telefondan açın: " + FreeSource.watchPage(it), android.widget.Toast.LENGTH_LONG).show()
+                // dış siteye yönlendirme yok (sahip 2026-12-03)
+                android.widget.Toast.makeText(context, "Bu film uygulama içinde oynatılamıyor.", android.widget.Toast.LENGTH_LONG).show()
                 return
             }
             queue = list

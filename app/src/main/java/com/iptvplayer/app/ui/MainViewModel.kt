@@ -259,7 +259,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Oynatıcıdan dönünce son izlenenleri ve bozuk listesini tazele. */
     fun refreshWatchState() {
-        recentChannels = store.recentChannels()
+        recentChannels = store.recentChannels().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) }
         recent = store.recent()
         broken = store.broken()
     }
@@ -327,14 +327,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Türkiye'de ücretsiz izlenebilen diziler (puhutv, JustWatch TV, Crunchyroll, Shahid…). */
     var freeSeries by mutableStateOf<List<Channel>>(emptyList()); private set
     var homeGenres by mutableStateOf<List<Pair<String, List<Channel>>>>(emptyList()); private set
-    var recentChannels by mutableStateOf(store.recentChannels()); private set
+    var recentChannels by mutableStateOf(store.recentChannels().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) }); private set
 
     // ---- Netflix tarzı göz atma
     var allFilms by mutableStateOf<List<Channel>>(emptyList()); private set
     /** En yüksek puanlı 1000 film (TMDB puanı, oy sayısıyla ağırlıklı: az oylu 10/10'lar öne geçmez). */
     var topFilms by mutableStateOf<List<Channel>>(emptyList()); private set
     var allSeries by mutableStateOf<List<Channel>>(emptyList()); private set
-    var myList by mutableStateOf(store.myList()); private set
+    var myList by mutableStateOf(store.myList().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) }); private set
     var details by mutableStateOf<Channel?>(null)
     var episodes by mutableStateOf<List<Channel>?>(null); private set
     var episodesError by mutableStateOf<String?>(null); private set
@@ -381,10 +381,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 playlists.filter { it.source == ArchiveSource.SOURCE }.forEach { runCatching { store.delete(it) } }
                 playlists = store.playlists()
                 // 1980 öncesi filmler uygulamada yok (sahip isteği 2026-12-01)
-                allFilms = withContext(Dispatchers.IO) { com.iptvplayer.app.data.FreeSource.load(getApplication()) }.filter { recentEnough(it) }
-                freeFilms = allFilms
+                // 2026-12-03 (sahip: "tıklayınca başka siteye yönlendiriyor, iptal et; uygulama içinden açıyorsa açsın"):
+                // TMDB/JustWatch platform filmleri ve dizileri kaldırıldı; filmler = uygulama içinde oynayan YouTube filmleri
+                if (youtubeFilms.isEmpty()) youtubeFilms = runCatching { withContext(Dispatchers.IO) { com.iptvplayer.app.data.YoutubeSource.load(getApplication()) } }.getOrDefault(emptyList())
+                allFilms = youtubeFilms.filterNot { isBroken(it) }
+                freeFilms = emptyList()
                 topFilms = topRated(allFilms)
-                freeSeries = withContext(Dispatchers.IO) { com.iptvplayer.app.data.FreeSource.loadSeries(getApplication()) }.filter { recentEnough(it) }
+                freeSeries = emptyList()
                 allSeries = catalog(ArchiveSource.SOURCE_SERIES, "Diziler").filter { recentEnough(it) }
                 homeFilms = allFilms.take(30)
                 homeGenres = genreRows(allFilms)
@@ -493,7 +496,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ana sayfa sıraları: önbellekteki canlı TV, filmler, diziler. */
     fun loadHome() {
-        recentChannels = store.recentChannels()
+        recentChannels = store.recentChannels().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) }
         if (allFilms.isEmpty() || allSeries.isEmpty()) loadCatalog()
         viewModelScope.launch {
             runCatching { homeLive = store.liveChannels(store.liveCountry()).filterNot { isBroken(it) }.take(24) }

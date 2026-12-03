@@ -47,7 +47,7 @@ class YoutubePlayerActivity : ComponentActivity() {
             webViewClient = object : WebViewClient() {
                 // Oynatıcı dışındaki bağlantılar (YouTube logosu vb.) YouTube uygulamasında açılsın
                 override fun shouldOverrideUrlLoading(view: WebView, req: android.webkit.WebResourceRequest): Boolean {
-                    if (req.isForMainFrame) { openInYoutubeApp(); return true }
+                    if (req.isForMainFrame) return true   // dışarı (YouTube'a) gitmez
                     return false
                 }
             }
@@ -125,8 +125,10 @@ function toggle(){ if(!player)return; if(player.getPlayerState()==1) player.paus
         fun onError(code: Int) {
             runOnUiThread {
                 // 101/150/152/153: sahibi gömülü oynatmaya izin vermiyor ya da yapılandırma hatası
-                Toast.makeText(this@YoutubePlayerActivity, "Bu film YouTube uygulamasında açılıyor…", Toast.LENGTH_SHORT).show()
-                openInYoutubeApp()
+                // dışarı yönlendirme yok (sahip 2026-12-03): gömülemeyen video bozuk sayılır, listeden düşer
+                com.iptvplayer.app.data.PlaylistStore(this@YoutubePlayerActivity).markBroken(YoutubeSource.SCHEME + videoId, true)
+                Toast.makeText(this@YoutubePlayerActivity, "Bu film uygulama içinde oynatılamıyor; listeden kaldırıldı.", Toast.LENGTH_LONG).show()
+                finish()
             }
         }
     }
