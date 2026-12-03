@@ -477,7 +477,9 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
     val open: (Channel) -> Unit = { vm.showDetails(it) }
     fun playLive(list: List<Channel>, i: Int) = PlayerActivity.start(context, list, i)
 
-    if (vm.allFilms.isEmpty() && vm.browseLoading && kind != Tab.HOME) {
+    // 2026-12-03 (sahip videosu: ana sayfada ilk bir saniye başka sıralar/film görünüp sonra değişiyordu):
+    // ana sayfa katalog hazır olana kadar yalnız yükleniyor göstergesi gösterir
+    if ((vm.allFilms.isEmpty() && vm.browseLoading && kind != Tab.HOME) || (kind == Tab.HOME && !vm.catalogReady)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = Accent1)
@@ -589,13 +591,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
                     onAll = { vm.openGenre(genre) }, onOpen = open) }
             }
         }
-        // YouTube'daki resmi tam filmler (Türkçe): en popülerler + türlere göre
-        if (kind == Tab.HOME && vm.youtubeFilms.isNotEmpty()) {
-            vm.youtubeFilms.groupBy { it.group }.entries.sortedByDescending { it.value.size }.forEach { (g, list) ->
-                if (list.size >= 4) item(key = "yt_$g") { ExpandRow("$g · YouTube", list.take(30), wide, pad,
-                    onAll = { vm.openAll("YouTube filmleri", vm.youtubeFilms, group = g) }, onOpen = open) }
-            }
-        }
+        // YouTube filmleri artık yukarıdaki tür sıralarında (2026-12-03); ayrı "· YouTube" sıraları tekrar olurdu
         // Türkiye'de ücretsiz platformlarda (Filmzie, JustWatch TV, Artiflix…) yasal olarak izlenen filmler
         if (kind != Tab.SERIES && vm.freeFilms.isNotEmpty()) {
             val recent = vm.freeFilms.filter { (it.year ?: 0) >= 2000 }

@@ -344,6 +344,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var voiceTick by mutableStateOf(0)
     fun startVoiceSearch() { searchOpen = true; voiceTick++ }
     var browseLoading by mutableStateOf(false); private set
+    /** Katalog bir kez yüklendi (başarılı ya da değil): ana sayfa ondan önce ara görüntü göstermez. */
+    var catalogReady by mutableStateOf(false); private set
 
     fun inMyList(c: Channel) = myList.any { it.url == c.url }
     fun toggleMyList(c: Channel) {
@@ -396,6 +398,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 message = "Katalog yüklenemedi: ${e.message}"
             } finally {
                 browseLoading = false
+                catalogReady = true
             }
         }
     }
