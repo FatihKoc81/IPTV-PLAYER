@@ -17,9 +17,11 @@ class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
     private var lastBackAt = 0L
+    private var appStarted = false
 
     /** Geri tuşu her yerde aynı çalışsın (arama kutusu, menüler, TV kumandası): bir önceki ekrana döner. */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (!appStarted) return super.dispatchKeyEvent(event)
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !event.isCanceled) {
                 if (!vm.back()) {
@@ -50,13 +52,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!appStarted) return
         // Pencere odağı gelince (açılış / geri dönüş) seçici büyük filme
         if (hasFocus && vm.details == null && !vm.searchOpen && !vm.settingsOpen)
             window.decorView.postDelayed({ com.iptvplayer.app.ui.TvFocus.recover(false) }, 250)
     }
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
-        if (keyCode == android.view.KeyEvent.KEYCODE_SEARCH || keyCode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST) {
+        if (appStarted && (keyCode == android.view.KeyEvent.KEYCODE_SEARCH || keyCode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST)) {
             vm.startVoiceSearch()
             return true
         }
@@ -65,16 +68,67 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        vm.onPause()
+        if (appStarted) vm.onPause()
     }
 
     override fun onResume() {
         super.onResume()
-        vm.onResume()
+        if (appStarted) vm.onResume()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 2026-12-03 (sahip: TV'de güncellemeden sonra "basıyorum, hiçbir şey olmuyor"): Google TV çökmeyi sessizce kapatır.
+        // Çökme metni kaydedilir; sonraki açılışta Compose'dan önce düz bir ekranda gösterilir (fotoğrafı çekilebilsin),
+        // "Verileri sıfırla" bozuk kayıtlı veriyi temizler.
+        val crashPrefs = getSharedPreferences("crash", MODE_PRIVATE)
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching {
+                crashPrefs.edit().putString("last", "Sürüm ${packageManager.getPackageInfo(packageName, 0).versionName}\n" +
+                    android.util.Log.getStackTraceString(e).take(6000)).commit()
+            }
+            previous?.uncaughtException(t, e)
+        }
+        val last = crashPrefs.getString("last", null)
+        if (last != null) { showCrash(last, crashPrefs); return }
+        startApp()
+    }
+
+    private fun showCrash(text: String, crashPrefs: android.content.SharedPreferences) {
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        val root = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad); setBackgroundColor(0xFF101418.toInt())
+        }
+        root.addView(android.widget.TextView(this).apply {
+            this.text = "IPTV Player son açılışta hata verdi. Bu ekranın fotoğrafını gönder."; textSize = 20f; setTextColor(0xFFFFFFFF.toInt())
+        })
+        fun btn(label: String, action: () -> Unit) = android.widget.Button(this).apply {
+            this.text = label; isFocusable = true; setOnClickListener { action() }
+        }
+        val row = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
+        val cont = btn("Devam et") { crashPrefs.edit().remove("last").commit(); recreate() }
+        row.addView(cont)
+        row.addView(btn("Verileri sıfırla ve aç") {
+            crashPrefs.edit().remove("last").commit()
+            runCatching { java.io.File(filesDir.parentFile, "shared_prefs").listFiles()?.forEach { if (it.name != "crash.xml") it.delete() } }
+            runCatching { filesDir.listFiles()?.forEach { it.deleteRecursively() } }
+            runCatching { cacheDir.deleteRecursively() }
+            val i = packageManager.getLaunchIntentForPackage(packageName)
+            finishAffinity(); if (i != null) startActivity(i); Runtime.getRuntime().exit(0)
+        })
+        root.addView(row)
+        root.addView(android.widget.ScrollView(this).apply {
+            addView(android.widget.TextView(this@MainActivity).apply {
+                this.text = text; textSize = 12f; setTextColor(0xFFFFB86B.toInt()); setTextIsSelectable(true)
+            })
+        })
+        setContentView(root)
+        cont.requestFocus()
+    }
+
+    private fun startApp() {
+        appStarted = true
         setContent {
             IptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Background) {
