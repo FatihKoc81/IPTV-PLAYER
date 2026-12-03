@@ -1,0 +1,106 @@
+package com.iptvplayer.app.data
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.util.zip.GZIPInputStream
+
+/**
+ * Netflix ve HBO Max'in Türkiye kataloğu (paketler/stream.json.gz, JustWatch'tan her gün yenilenir).
+ * Yalnız sahibin üyeliği açık olan platformlar gösterilir (Ayarlar → Üyelikler); üyelik kapatılınca o platformun
+ * filmleri ve dizileri her yerden kalkar, açılınca geri gelir. Netflix/HBO Max üçüncü taraf uygulamalara üyelik
+ * durumunu vermez; bu yüzden durum uygulamada açılıp kapatılır. Filmler platformun kendi uygulamasında açılır (DRM).
+ */
+object StreamSource {
+    const val URL = "https://raw.githubusercontent.com/FatihKoc81/IPTV-Player/main/paketler/stream.json.gz"
+
+    enum class Platform(val key: String, val label: String, val scheme: String, val packages: List<String>) {
+        NETFLIX("netflix", "Netflix", "netflix://", listOf("com.netflix.ninja", "com.netflix.mediaclient")),
+        HBOMAX("hbomax", "HBO Max", "hbomax://", listOf("com.wbd.stream", "com.hbo.hbonow", "com.hbo.max.android.tv")),
+    }
+
+    fun platformOf(url: String): Platform? = Platform.values().firstOrNull { url.startsWith(it.scheme) }
+    fun isStream(url: String) = platformOf(url) != null
+
+    /** Platformun uygulaması cihazda kurulu mu? */
+    fun installed(context: Context, p: Platform) = p.packages.any { pkg ->
+        runCatching { context.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
+    }
+
+    fun load(context: Context): List<Channel> {
+        val f = File(context.filesDir, "stream.json.gz")
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 86400_000L) runCatching { download(f) }
+        return runCatching { parse(GZIPInputStream(f.inputStream()).use { it.readBytes().toString(Charsets.UTF_8) }) }
+            .getOrDefault(emptyList())
+    }
+
+    private fun download(dest: File) {
+        var url = URL
+        repeat(5) {
+            val c = java.net.URL(url).openConnection() as HttpURLConnection
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 15_000
+            c.readTimeout = 60_000
+            val code = c.responseCode
+            if (code in 300..399) { url = java.net.URL(java.net.URL(url), c.getHeaderField("Location")).toString(); c.disconnect(); return@repeat }
+            if (code !in 200..299) { c.disconnect(); return }
+            val tmp = File(dest.path + ".tmp")
+            c.inputStream.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+            c.disconnect()
+            tmp.renameTo(dest)
+            return
+        }
+    }
+
+    fun parse(json: String): List<Channel> {
+        val items = JSONObject(json).getJSONArray("items")
+        return (0 until items.length()).mapNotNull { i ->
+            val o = items.getJSONObject(i)
+            val p = Platform.values().firstOrNull { it.key == o.optString("pf") } ?: return@mapNotNull null
+            fun strings(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
+            val genres = strings("g")
+            val show = o.optString("k") == "show"
+            // Web adresi kimliği taşır; açarken uygulamaya verilir
+            Channel(
+                name = o.optString("t").ifBlank { o.optString("o").ifBlank { "Film" } },
+                url = p.scheme + o.getString("id") + "|" + o.optString("u"),
+                logo = o.optString("p").ifBlank { null },
+                backdrop = o.optString("b").ifBlank { null },
+                group = genres.firstOrNull() ?: p.label,
+                genres = genres,
+                year = o.optInt("y", 0).takeIf { it > 0 },
+                description = o.optString("d").ifBlank { null },
+                score = o.optDouble("v").takeIf { !it.isNaN() && it > 0 },
+                votes = o.optInt("n", 0).takeIf { it > 0 },
+                originalName = o.optString("o").ifBlank { null },
+                runtime = o.optInt("r", 0).takeIf { it > 0 },
+                cast = strings("c"), directors = strings("dr"),
+                age = o.optString("a").ifBlank { null },
+                kind = if (show) "show" else "movie",
+                platforms = p.label,
+            )
+        }
+    }
+
+    /** Platformun kendi uygulamasında açar (tarayıcıya gitmez). Uygulama yoksa false. */
+    fun open(context: Context, c: Channel): Boolean {
+        val p = platformOf(c.url) ?: return false
+        val web = c.url.substringAfter('|', "").ifBlank { null }
+        val pm = context.packageManager
+        for (pkg in p.packages) {
+            if (runCatching { pm.getPackageInfo(pkg, 0) }.isFailure) continue
+            if (web != null) {
+                val i = Intent(Intent.ACTION_VIEW, Uri.parse(web)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (p == Platform.NETFLIX) i.putExtra("source", "30")
+                if (runCatching { context.startActivity(i) }.isSuccess) return true
+            }
+            val launch = pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg) ?: continue
+            if (runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return true
+        }
+        return false
+    }
+
+}

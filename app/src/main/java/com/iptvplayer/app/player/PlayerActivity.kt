@@ -521,6 +521,13 @@ class PlayerActivity : ComponentActivity() {
                 PlaylistStore(context).addRecentChannel(it)
                 YoutubePlayerActivity.start(context, it); return
             }
+            // Netflix / HBO Max: platformun kendi uygulamasında açılır (DRM; üyelik sahibinde)
+            list.getOrNull(index)?.takeIf { com.iptvplayer.app.data.StreamSource.isStream(it.url) }?.let {
+                PlaylistStore(context).addRecentChannel(it)
+                if (!com.iptvplayer.app.data.StreamSource.open(context, it))
+                    android.widget.Toast.makeText(context, "${it.platforms} uygulaması bu cihazda kurulu değil.", android.widget.Toast.LENGTH_LONG).show()
+                return
+            }
             // Ücretsiz platform filmleri (Filmzie, JustWatch TV…) yayın hakkı olan platformda açılır
             list.getOrNull(index)?.takeIf { FreeSource.isFree(it.url) }?.let {
                 // dış siteye yönlendirme yok (sahip 2026-12-03)

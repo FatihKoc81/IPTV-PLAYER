@@ -32,6 +32,9 @@ import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -69,22 +72,42 @@ fun SettingsScreen(vm: MainViewModel, openDubSettings: () -> Unit, openHelp: () 
     Column(Modifier.fillMaxSize().background(Background)) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { vm.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri", tint = Color.White) }
-            Text(if (vm.settingsPage == "parental") "Ebeveyn denetimi" else "Ayarlar",
+            Text(when (vm.settingsPage) { "parental" -> "Ebeveyn denetimi"; "members" -> "Üyelikler"; else -> "Ayarlar" },
                 style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
         }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (vm.settingsPage) {
                     "parental" -> parentalItems(vm)
+                    "members" -> memberItems(vm)
                     else -> {
                         item { SettingRow(Icons.Rounded.Mic, "Dublaj ve Ses", "Kaggle sunucusu, otomatik dublaj, Ses Stüdyosu", openDubSettings) }
                         item { SettingRow(Icons.Rounded.SystemUpdate, "Güncelleme", "Sürüm v${Updater.currentName} · denetle") { vm.checkUpdate() } }
                         item { SettingRow(Icons.Rounded.ViewList, "Listeler ve hesaplar", "M3U listeleri ve IPTV (Xtream) hesapları") { vm.settingsOpen = false; vm.selectTab(Tab.LISTS) } }
+                        item { SettingRow(Icons.Rounded.Subscriptions, "Üyelikler", com.iptvplayer.app.data.StreamSource.Platform.values()
+                            .joinToString(" · ") { it.label + if (vm.isMember(it)) " açık" else " kapalı" }) { vm.settingsPage = "members" } }
                         item { SettingRow(Icons.Rounded.Shield, "Ebeveyn denetimi", "Şifreli Özel Kanallar") { vm.settingsPage = "parental" } }
                         item { SettingRow(Icons.Rounded.Info, "Hakkında ve yardım", "Kullanım, TMDB bilgisi", openHelp) }
                     }
                 }
             }
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.memberItems(vm: MainViewModel) {
+    item {
+        Text("Üyeliğin açık olan platformun filmleri ve dizileri ana sayfada, Filmler ve Diziler sekmelerinde görünür; dokununca o platformun kendi uygulamasında açılır. Üyeliği kapatınca hepsi kalkar, yeniden açınca geri gelir. Katalog her gün yenilenir.",
+            color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 6.dp))
+    }
+    com.iptvplayer.app.data.StreamSource.Platform.values().forEach { p ->
+        item(key = "m_${p.key}") {
+            val context = LocalContext.current
+            val on = vm.isMember(p)
+            val app = remember(p) { com.iptvplayer.app.data.StreamSource.installed(context, p) }
+            SettingRow(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, "${p.label} üyeliğim " + if (on) "açık" else "kapalı",
+                (if (on) "İçerikler gösteriliyor · kapatmak için bas" else "İçerikler gizli · açmak için bas") +
+                    if (app) "" else " · ${p.label} uygulaması kurulu değil") { vm.setMember(p, !on) }
         }
     }
 }

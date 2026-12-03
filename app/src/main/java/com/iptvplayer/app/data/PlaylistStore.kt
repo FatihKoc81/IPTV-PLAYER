@@ -145,6 +145,10 @@ class PlaylistStore(private val context: Context) {
         }.getOrDefault(LiveTv.POPULAR)
     }
 
+    /** Üyeliği açık platformlar (Netflix / HBO Max); ilk açılışta uygulaması kurulu olanlar açık sayılır. */
+    fun memberships(): Set<String>? = prefs.getStringSet("memberships", null)?.toSet()
+    fun setMemberships(keys: Set<String>) = prefs.edit().putStringSet("memberships", keys).apply()
+
     fun liveCountry(): String = prefs.getString("live_country", "TR")!!
     fun setLiveCountry(code: String) = prefs.edit().putString("live_country", code).apply()
 

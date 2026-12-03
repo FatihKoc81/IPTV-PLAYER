@@ -1,0 +1,27 @@
+name: Netflix / HBO Max paketi
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [tools/stream-pack.py, .github/workflows/stream-pack.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/stream-pack.py paketler/stream.json.gz
+      - name: Gönder
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add paketler/stream.json.gz
+          git diff --cached --quiet && exit 0
+          git commit -m "Netflix / HBO Max paketi yenilendi"
+          git pull --rebase origin main && git push origin HEAD:main

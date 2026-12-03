@@ -259,7 +259,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Oynatıcıdan dönünce son izlenenleri ve bozuk listesini tazele. */
     fun refreshWatchState() {
-        recentChannels = store.recentChannels().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) }
+        recentChannels = store.recentChannels().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) || hiddenStream(it) }
         recent = store.recent()
         broken = store.broken()
     }
@@ -327,14 +327,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Türkiye'de ücretsiz izlenebilen diziler (puhutv, JustWatch TV, Crunchyroll, Shahid…). */
     var freeSeries by mutableStateOf<List<Channel>>(emptyList()); private set
     var homeGenres by mutableStateOf<List<Pair<String, List<Channel>>>>(emptyList()); private set
-    var recentChannels by mutableStateOf(store.recentChannels().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) }); private set
+    /** Netflix / HBO Max kataloğu (tümü); gösterilen yalnız üyeliği açık platformlar. */
+    private var streamAll: List<Channel> = emptyList()
+    var memberships by mutableStateOf(store.memberships() ?: com.iptvplayer.app.data.StreamSource.Platform.values()
+        .filter { com.iptvplayer.app.data.StreamSource.installed(app, it) }.map { it.key }.toSet().also { store.setMemberships(it) }); private set
+    /** Üyeliği açık platformların filmleri/dizileri; platform -> (filmler, diziler). */
+    var streamRows by mutableStateOf<List<Triple<com.iptvplayer.app.data.StreamSource.Platform, List<Channel>, List<Channel>>>>(emptyList()); private set
+
+    fun isMember(p: com.iptvplayer.app.data.StreamSource.Platform) = p.key in memberships
+    /** Üyelik kapanınca o platformun içerikleri her yerden kalkar; açılınca geri gelir. */
+    fun setMember(p: com.iptvplayer.app.data.StreamSource.Platform, on: Boolean) {
+        memberships = if (on) memberships + p.key else memberships - p.key
+        store.setMemberships(memberships)
+        applyStream()
+        myList = store.myList().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) || hiddenStream(it) }
+        recentChannels = store.recentChannels().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) || hiddenStream(it) }
+        if (details?.let(::hiddenStream) == true) details = null
+    }
+
+    private fun hiddenStream(c: Channel) = com.iptvplayer.app.data.StreamSource.platformOf(c.url)?.let { !isMember(it) } ?: false
+
+    private fun applyStream() {
+        val shown = streamAll.filterNot(::hiddenStream)
+        streamRows = com.iptvplayer.app.data.StreamSource.Platform.values().filter(::isMember).map { p ->
+            val mine = shown.filter { it.platforms == p.label }
+            Triple(p, mine.filter { it.kind != "show" }, mine.filter { it.kind == "show" })
+        }.filter { it.second.isNotEmpty() || it.third.isNotEmpty() }
+        streamFilms = shown.filter { it.kind != "show" }
+        streamSeries = shown.filter { it.kind == "show" }
+    }
+    var streamFilms by mutableStateOf<List<Channel>>(emptyList()); private set
+    var streamSeries by mutableStateOf<List<Channel>>(emptyList()); private set
+
+    private fun loadStream() = viewModelScope.launch {
+        streamAll = runCatching { withContext(Dispatchers.IO) { com.iptvplayer.app.data.StreamSource.load(getApplication()) } }.getOrDefault(emptyList())
+        applyStream()
+    }
+    var recentChannels by mutableStateOf(store.recentChannels().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) || hiddenStream(it) }); private set
 
     // ---- Netflix tarzı göz atma
     var allFilms by mutableStateOf<List<Channel>>(emptyList()); private set
     /** En yüksek puanlı 1000 film (TMDB puanı, oy sayısıyla ağırlıklı: az oylu 10/10'lar öne geçmez). */
     var topFilms by mutableStateOf<List<Channel>>(emptyList()); private set
     var allSeries by mutableStateOf<List<Channel>>(emptyList()); private set
-    var myList by mutableStateOf(store.myList().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) }); private set
+    var myList by mutableStateOf(store.myList().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) || hiddenStream(it) }); private set
     var details by mutableStateOf<Channel?>(null)
     var episodes by mutableStateOf<List<Channel>?>(null); private set
     var episodesError by mutableStateOf<String?>(null); private set
@@ -394,6 +430,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 homeFilms = allFilms.take(30)
                 homeGenres = genreRows(allFilms)
                 homeSeries = allSeries.take(30)
+                if (streamAll.isEmpty()) loadStream()
             } catch (e: Exception) {
                 message = "Katalog yüklenemedi: ${e.message}"
             } finally {
@@ -443,7 +480,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun searchResults(): List<Channel> {
         val q = searchQuery.trim()
         if (q.length < 2) return emptyList()
-        return (freeSeries + youtubeFilms + freeFilms + allFilms + allSeries + homeLive + homeMovieChannels)
+        return (streamFilms + streamSeries + freeSeries + youtubeFilms + freeFilms + allFilms + allSeries + homeLive + homeMovieChannels)
             .filter { it.name.contains(q, true) || it.group.contains(q, true) }.distinctBy { it.url }.take(60)
     }
 
@@ -499,7 +536,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ana sayfa sıraları: önbellekteki canlı TV, filmler, diziler. */
     fun loadHome() {
-        recentChannels = store.recentChannels().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) }
+        recentChannels = store.recentChannels().filterNot { com.iptvplayer.app.data.FreeSource.isFree(it.url) || hiddenStream(it) }
         if (allFilms.isEmpty() || allSeries.isEmpty()) loadCatalog()
         viewModelScope.launch {
             runCatching { homeLive = store.liveChannels(store.liveCountry()).filterNot { isBroken(it) }.take(24) }

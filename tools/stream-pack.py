@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Netflix ve HBO Max'in Türkiye kataloğu (stream.json.gz). Kaynak: JustWatch (anahtar gerekmez).
+Uygulama yalnız sahibin üyeliği açık olan platformun filmlerini/dizilerini gösterir; dokununca o platformun
+kendi uygulamasında açılır (dosya barındırılmaz). Kullanım: python3 tools/stream-pack.py paketler/stream.json.gz
+"""
+import gzip, json, sys, time, urllib.request
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else "stream.json.gz"
+API = "https://apis.justwatch.com/graphql"
+IMG = "https://images.justwatch.com"
+PER_KIND = 600  # platform başına en popüler film / dizi
+# JustWatch tür kodu -> uygulamadaki (TMDB) Türkçe tür adı
+GENRES = {"act": "Aksiyon", "ani": "Animasyon", "cmy": "Komedi", "crm": "Suç", "doc": "Belgesel", "drm": "Dram",
+          "fml": "Aile", "fnt": "Fantastik", "hst": "Tarih", "hrr": "Korku", "msc": "Müzik", "trl": "Gerilim",
+          "rma": "Romantik", "scf": "Bilim-Kurgu", "spt": "Spor", "war": "Savaş", "wsn": "Vahşi Batı",
+          "rly": "Gerçeklik", "eur": "Avrupa"}
+# platform anahtarı -> JustWatch adında aranan metin
+WANT = {"netflix": ["netflix"], "hbomax": ["hbo max", "max"]}
+
+Q_PACKAGES = "query($c:Country!){packages(country:$c,platform:WEB){packageId clearName shortName technicalName}}"
+Q_TITLES = """query($c:Country!,$l:Language!,$f:TitleFilter,$after:String){
+ popularTitles(country:$c,first:40,after:$after,filter:$f,sortBy:POPULAR){
+  pageInfo{endCursor hasNextPage}
+  edges{node{id objectId objectType
+   content(country:$c,language:$l){title originalTitle originalReleaseYear runtime shortDescription ageCertification
+    posterUrl backdrops{backdropUrl} genres{shortName} scoring{imdbScore imdbVotes}
+    credits{role name}}
+   offers(country:$c,platform:WEB){monetizationType standardWebURL package{shortName}}}}}}"""
+
+
+def gql(query, **variables):
+    body = json.dumps({"query": query, "variables": variables}).encode()
+    for i in range(6):
+        try:
+            req = urllib.request.Request(API, body, {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                d = json.loads(r.read())
+            if d.get("errors"):
+                raise RuntimeError(json.dumps(d["errors"])[:500])
+            return d["data"]
+        except urllib.error.HTTPError as e:
+            if e.code in (429,) or e.code >= 500:
+                time.sleep(3 + i * 3); continue
+            raise
+    raise RuntimeError("JustWatch yanıt vermedi")
+
+
+def img(path, profile):
+    if not path:
+        return None
+    return IMG + path.replace("{profile}", profile).replace("{format}", "jpg")
+
+
+def main():
+    pk = gql(Q_PACKAGES, c="TR")["packages"]
+    chosen = {}
+    for key, names in WANT.items():
+        for name in names:  # önce tam ad ("HBO Max"), yoksa kısa ad ("Max")
+            hit = [p for p in pk if p["clearName"].lower() == name] or \
+                  [p for p in pk if p["clearName"].lower().startswith(name) and "amazon" not in p["clearName"].lower()]
+            if hit:
+                chosen[key] = hit[0]; break
+    print("platformlar:", {k: (v["clearName"], v["shortName"]) for k, v in chosen.items()})
+    if not chosen:
+        raise SystemExit("Netflix / HBO Max bulunamadı")
+    items, seen = [], set()
+    for key, p in chosen.items():
+        for kind in ("MOVIE", "SHOW"):
+            after, n = None, 0
+            while n < PER_KIND:
+                d = gql(Q_TITLES, c="TR", l="tr", after=after, f={"packages": [p["shortName"]], "objectTypes": [kind]})["popularTitles"]
+                for e in d["edges"]:
+                    node, c = e["node"], e["node"]["content"]
+                    url = next((o["standardWebURL"] for o in node.get("offers") or []
+                                if o["package"]["shortName"] == p["shortName"] and o.get("standardWebURL")), None)
+                    if (key, node["id"]) in seen:
+                        continue
+                    seen.add((key, node["id"])); n += 1
+                    sc = c.get("scoring") or {}
+                    cr = c.get("credits") or []
+                    items.append({k: v for k, v in {
+                        "id": node["id"], "pf": key, "k": "show" if kind == "SHOW" else "movie",
+                        "t": c.get("title"), "o": c.get("originalTitle") if c.get("originalTitle") != c.get("title") else None,
+                        "y": c.get("originalReleaseYear"), "d": c.get("shortDescription"), "r": c.get("runtime"),
+                        "a": c.get("ageCertification"),
+                        "p": img(c.get("posterUrl"), "s332"),
+                        "b": img(((c.get("backdrops") or [{}])[0] or {}).get("backdropUrl"), "s1440"),
+                        "g": [GENRES[g["shortName"]] for g in c.get("genres") or [] if g["shortName"] in GENRES],
+                        "v": sc.get("imdbScore"), "n": sc.get("imdbVotes"),
+                        "c": [x["name"] for x in cr if x.get("role") == "ACTOR"][:3],
+                        "dr": [x["name"] for x in cr if x.get("role") == "DIRECTOR"][:2],
+                        "u": url,
+                    }.items() if v not in (None, [], "")})
+                if not d["pageInfo"]["hasNextPage"]:
+                    break
+                after = d["pageInfo"]["endCursor"]
+            print(f"{p['clearName']:<12} {kind:<6} {n}")
+    pack = {"made": int(time.time()), "source": "JustWatch", "region": "TR",
+            "platforms": {k: v["clearName"] for k, v in chosen.items()}, "items": items}
+    with gzip.open(OUT, "wt", encoding="utf-8") as fh:
+        json.dump(pack, fh, ensure_ascii=False, separators=(",", ":"))
+    print(f"{len(items)} kayıt -> {OUT}")
+
+
+if __name__ == "__main__":
+    main()
