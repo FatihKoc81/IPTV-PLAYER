@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -920,7 +922,7 @@ private fun DetailsOverlay(vm: MainViewModel, c: Channel, wide: Boolean) {
         }
     }
     @Composable
-    fun info(modifier: Modifier) {
+    fun info(modifier: Modifier, fixed: Boolean = false) {
         Column(modifier) {
             Text(displayTitle(c), style = (if (wide) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineMedium)
                 .copy(fontWeight = FontWeight.Black), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -940,7 +942,11 @@ private fun DetailsOverlay(vm: MainViewModel, c: Channel, wide: Boolean) {
             }
             c.views?.let { Text(formatViews(it), color = Muted, style = MaterialTheme.typography.bodySmall) }
             Spacer(Modifier.height(10.dp))
-            cleanDescription(c.description)?.let { Text(it, color = Color.White, style = MaterialTheme.typography.bodyLarge,
+            // Telefonda ekran sabit; uzun özet yalnız kendi alanında kayar (sahip 2026-12-04)
+            if (fixed) Box(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                cleanDescription(c.description)?.let { Text(it, color = Color.White, style = MaterialTheme.typography.bodyLarge) }
+            }
+            else cleanDescription(c.description)?.let { Text(it, color = Color.White, style = MaterialTheme.typography.bodyLarge,
                 maxLines = if (wide) 3 else 8, overflow = TextOverflow.Ellipsis) }
             Spacer(Modifier.height(8.dp))
             if (c.cast.isNotEmpty()) Text("Oyuncu kadrosu: " + c.cast.joinToString(", "), color = Color.White.copy(alpha = 0.85f),
@@ -964,15 +970,28 @@ private fun DetailsOverlay(vm: MainViewModel, c: Channel, wide: Boolean) {
                 if ((Lang.isForeign(c.language) || c.language == null) && !com.iptvplayer.app.data.FreeSource.isFree(c.url) && !com.iptvplayer.app.data.StreamSource.isStream(c.url))
                     action(Icons.Rounded.Mic, "Türkçe dublajlı izle") { touched = true; PlayerActivity.start(context, listOf(c), 0, dub = true) }
             }
-            Box(if (c.isSeries) Modifier.focusRequester(playFocus) else Modifier) {
-                action(if (vm.inMyList(c)) Icons.Rounded.Check else Icons.Rounded.Add, if (vm.inMyList(c)) "Listemde" else "Listeme ekle") { touched = true; vm.toggleMyList(c) }
+            // Listeme ekle ve Kapat yan yana
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(if (c.isSeries) Modifier.focusRequester(playFocus) else Modifier) {
+                    action(if (vm.inMyList(c)) Icons.Rounded.Check else Icons.Rounded.Add, if (vm.inMyList(c)) "Listemde" else "Listeme ekle") { touched = true; vm.toggleMyList(c) }
+                }
+                Spacer(Modifier.width(8.dp))
+                action(Icons.Rounded.Close, "Kapat") { vm.details = null }
             }
-            action(Icons.Rounded.Close, "Kapat") { vm.details = null }
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(Background).onPreviewKeyEvent { if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) touched = true; false }) {
         val screenH = maxHeight
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        if (!wide && !c.isSeries) {
+            // Telefon, film: sayfa kaymaz; resim üstte, bilgiler ve düğmeler altta sabit
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().heightIn(max = screenH * 0.4f).aspectRatio(1.2f)) {
+                    SubcomposeAsyncImage(model = c.backdrop ?: c.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Background)))
+                }
+                info(Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, bottom = 12.dp), fixed = true)
+            }
+        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
                 if (wide) {
                     // TV: resim tüm ekranı kaplar; yazılar ve seçenekler solda, karartılmış alanda

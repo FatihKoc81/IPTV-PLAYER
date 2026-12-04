@@ -85,6 +85,19 @@ object StreamSource {
         }
     }
 
+    /**
+     * Uygulamaya verilecek adresler. HBO Max uygulaması JustWatch'un www.hbomax.com/tr/en/movie/<id> adresini
+     * tanımayıp ana sayfayı açıyor (sahip 2026-12-04); oynatma adresi play.hbomax.com/<movie|show>/<id> önce denenir.
+     */
+    fun links(p: Platform, web: String?): List<String> {
+        if (web == null) return emptyList()
+        if (p != Platform.HBOMAX) return listOf(web)
+        val m = Regex("/(movies?|shows?)/(?:[^/]+/)?([0-9a-f-]{36})").find(web) ?: return listOf(web)
+        val kind = if (m.groupValues[1].startsWith("show")) "show" else "movie"
+        val id = m.groupValues[2]
+        return listOf("https://play.hbomax.com/$kind/$id", "https://play.max.com/$kind/$id", web)
+    }
+
     /** Platformun kendi uygulamasında açar (tarayıcıya gitmez). Uygulama yoksa false. */
     fun open(context: Context, c: Channel): Boolean {
         val p = platformOf(c.url) ?: return false
@@ -92,9 +105,11 @@ object StreamSource {
         val pm = context.packageManager
         for (pkg in p.packages) {
             if (runCatching { pm.getPackageInfo(pkg, 0) }.isFailure) continue
-            if (web != null) {
-                val i = Intent(Intent.ACTION_VIEW, Uri.parse(web)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            for (link in links(p, web)) {
+                val i = Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 if (p == Platform.NETFLIX) i.putExtra("source", "30")
+                // Uygulama bu adresi tanımıyorsa (çözülemiyorsa) sıradakini dene
+                if (pm.queryIntentActivities(i, 0).isEmpty()) continue
                 if (runCatching { context.startActivity(i) }.isSuccess) return true
             }
             val launch = pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg) ?: continue

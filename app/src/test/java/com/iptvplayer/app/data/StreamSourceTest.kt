@@ -26,4 +26,12 @@ class StreamSourceTest {
         assertEquals("show", list[1].kind)
         assertEquals(StreamSource.Platform.HBOMAX, StreamSource.platformOf(list[1].url))
     }
+
+    @Test
+    fun hboLinks() {
+        val id = "17fd1230-1457-4ec2-a5a1-31c5c8ed7708"
+        assertEquals("https://play.hbomax.com/movie/$id", StreamSource.links(StreamSource.Platform.HBOMAX, "https://www.hbomax.com/tr/en/movie/$id").first())
+        assertEquals("https://play.hbomax.com/show/$id", StreamSource.links(StreamSource.Platform.HBOMAX, "https://www.hbomax.com/tr/en/shows/jasmine/$id").first())
+        assertEquals(listOf("https://www.netflix.com/title/1"), StreamSource.links(StreamSource.Platform.NETFLIX, "https://www.netflix.com/title/1"))
+    }
 }
