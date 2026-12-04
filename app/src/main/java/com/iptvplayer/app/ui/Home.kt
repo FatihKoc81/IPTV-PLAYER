@@ -483,11 +483,8 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
     // ana sayfa katalog hazır olana kadar yalnız yükleniyor göstergesi gösterir
     if ((vm.allFilms.isEmpty() && vm.browseLoading && kind != Tab.HOME) || (kind == Tab.HOME && !vm.catalogReady)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = Accent1)
-                Spacer(Modifier.height(12.dp))
-                Text("Katalog hazırlanıyor… (ilk seferde biraz sürer)", color = Muted)
-            }
+            // Ekranın tam ortasında yalnız "Yükleniyor..." (sahip 2026-12-04)
+            Text("Yükleniyor...", color = Color.White, style = MaterialTheme.typography.titleLarge)
         }
         return
     }
