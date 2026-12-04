@@ -346,7 +346,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun hiddenStream(c: Channel) = com.iptvplayer.app.data.StreamSource.platformOf(c.url)?.let { !isMember(it) } ?: false
 
     private fun applyStream() {
-        val shown = streamAll.filterNot(::hiddenStream)
+        // Aynı film hem Netflix'te hem HBO Max'te olabilir: bir kez gösterilir (sahip 2026-12-04)
+        val shown = streamAll.filterNot(::hiddenStream).distinctBy(::titleKey)
         streamFilms = shown.filter { it.kind != "show" }
         streamSeries = shown.filter { it.kind == "show" }
         composeCatalog()
@@ -365,8 +366,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun interleave(a: List<Channel>, b: List<Channel>): List<Channel> {
         val out = ArrayList<Channel>(a.size + b.size)
         for (i in 0 until maxOf(a.size, b.size)) { a.getOrNull(i)?.let(out::add); b.getOrNull(i)?.let(out::add) }
-        return out.distinctBy { it.url }
+        return out.distinctBy(::titleKey)
     }
+
+    /** Aynı içerik farklı kaynaklarda: ad (küçük harf, yalnız harf/rakam) + yıl + film/dizi. */
+    private fun titleKey(c: Channel) = c.name.lowercase(java.util.Locale("tr")).filter { it.isLetterOrDigit() } + "|" + (c.year ?: 0) + "|" + (c.kind == "show")
     var streamFilms by mutableStateOf<List<Channel>>(emptyList()); private set
     var streamSeries by mutableStateOf<List<Channel>>(emptyList()); private set
 
