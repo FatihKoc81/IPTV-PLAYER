@@ -457,6 +457,7 @@ private fun LogoMenu(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, o
 // ---------------------------------------------------------------- Göz atma sayfaları
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, firstFocus: FocusRequester, heroReady: androidx.compose.runtime.MutableState<Boolean>) {
     val context = LocalContext.current
     val pad = if (wide) 36.dp else 12.dp
@@ -542,10 +543,25 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
             scrollJob = scope.launch { listState.animateScrollBy(y - navPx) }
         }
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalRowSnap provides snap) {
+    // 2026-12-06 (sahip videosu: açılışta sayfa yine bir sıra aşağı kayıp geri sıçradı): kumandaya basılana kadar odak
+    // değişimi ("görünür yap") listeyi hiç kaydırmaz; bir şey yine de kaydırırsa sayfa anında başa alınır
+    val defaultSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+    val pinnedSpec = remember(defaultSpec) {
+        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+            override val scrollAnimationSpec get() = defaultSpec.scrollAnimationSpec
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                if (!wide || userMoved.value) defaultSpec.calculateScrollDistance(offset, size, containerSize) else 0f
+        }
+    }
+    LaunchedEffect(listState) {
+        androidx.compose.runtime.snapshotFlow { Triple(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, userMoved.value) }
+            .collect { (i, o, moved) -> if (wide && !moved && (i != 0 || o != 0)) listState.scrollToItem(0) }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalRowSnap provides snap, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pinnedSpec) {
     LazyColumn(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
             if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            userMoved.value = true
+            if (e.key == androidx.compose.ui.input.key.Key.DirectionDown || e.key == androidx.compose.ui.input.key.Key.DirectionUp ||
+                e.key == androidx.compose.ui.input.key.Key.DirectionLeft || e.key == androidx.compose.ui.input.key.Key.DirectionRight) userMoved.value = true
             when (e.key) {
                 androidx.compose.ui.input.key.Key.DirectionDown -> vertical(true)
                 androidx.compose.ui.input.key.Key.DirectionUp -> vertical(false)
