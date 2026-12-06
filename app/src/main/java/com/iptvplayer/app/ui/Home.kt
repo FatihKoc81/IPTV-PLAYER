@@ -544,7 +544,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
         }
     }
     // 2026-12-06 (sahip videosu: açılışta sayfa yine bir sıra aşağı kayıp geri sıçradı): kumandaya basılana kadar odak
-    // değişimi ("görünür yap") listeyi hiç kaydırmaz; bir şey yine de kaydırırsa sayfa anında başa alınır
+    // değişimi ("görünür yap") listeyi hiç kaydırmaz
     val defaultSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
     val pinnedSpec = remember(defaultSpec) {
         object : androidx.compose.foundation.gestures.BringIntoViewSpec {
@@ -552,10 +552,6 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
                 if (!wide || userMoved.value) defaultSpec.calculateScrollDistance(offset, size, containerSize) else 0f
         }
-    }
-    LaunchedEffect(listState) {
-        androidx.compose.runtime.snapshotFlow { Triple(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, userMoved.value) }
-            .collect { (i, o, moved) -> if (wide && !moved && (i != 0 || o != 0)) listState.scrollToItem(0) }
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalRowSnap provides snap, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pinnedSpec) {
     LazyColumn(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
