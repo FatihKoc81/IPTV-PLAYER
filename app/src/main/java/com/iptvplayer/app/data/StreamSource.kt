@@ -67,7 +67,9 @@ object StreamSource {
 
     fun load(context: Context): List<Channel> {
         val f = File(context.filesDir, "stream.json.gz")
-        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 86400_000L) runCatching { download(f) }
+        // 6 saatte bir ya da uygulama güncellenince yenilenir (yeni platformlar hemen gelsin)
+        val updated = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+        if (!f.exists() || f.lastModified() < updated || System.currentTimeMillis() - f.lastModified() > 6 * 3600_000L) runCatching { download(f) }
         return runCatching { parse(GZIPInputStream(f.inputStream()).use { it.readBytes().toString(Charsets.UTF_8) }) }
             .getOrDefault(emptyList())
     }
