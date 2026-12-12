@@ -9,7 +9,7 @@ import java.net.HttpURLConnection
 import java.util.zip.GZIPInputStream
 
 /**
- * Netflix, HBO Max, Prime Video ve Disney+'ın Türkiye kataloğu (paketler/stream.json.gz, JustWatch'tan her gün yenilenir).
+ * Abonelikli 20 platformun (Netflix, HBO Max, Prime Video, Disney+…) Türkiye kataloğu (paketler/stream.json.gz, JustWatch'tan her gün yenilenir).
  * Yalnız sahibin üyeliği açık olan platformlar gösterilir (Ayarlar → Üyelikler); üyelik kapatılınca o platformun
  * filmleri ve dizileri her yerden kalkar, açılınca geri gelir. Netflix/HBO Max üçüncü taraf uygulamalara üyelik
  * durumunu vermez; bu yüzden durum uygulamada açılıp kapatılır. Filmler platformun kendi uygulamasında açılır (DRM).
@@ -22,6 +22,24 @@ object StreamSource {
         HBOMAX("hbomax", "HBO Max", "hbomax://", listOf("com.wbd.stream", "com.hbo.hbonow", "com.hbo.max.android.tv")),
         PRIME("prime", "Prime Video", "primevideo://", listOf("com.amazon.avod.thirdpartyclient", "com.amazon.amazonvideo.livingroom")),
         DISNEY("disney", "Disney+", "disneyplus://", listOf("com.disney.disneyplus")),
+        // 2026-12-12 (sahip: "dünyanın en çok tercih edilen 20 platformu ekle"). Türkiye'de olmayanın kataloğu boş gelir.
+        // Paket adı boş olanlar filmin adresiyle açılır: kuruluysa Android platformun uygulamasını, değilse Chrome'u seçer.
+        APPLETV("appletv", "Apple TV+", "pf-appletv://", listOf("com.apple.atve.androidtv.appletv")),
+        MUBI("mubi", "MUBI", "pf-mubi://", listOf("com.mubi")),
+        EXXEN("exxen", "Exxen", "pf-exxen://", emptyList()),
+        GAIN("gain", "Gain", "pf-gain://", emptyList()),
+        TOD("tod", "TOD", "pf-tod://", emptyList()),
+        TABII("tabii", "tabii", "pf-tabii://", emptyList()),
+        TVPLUS("tvplus", "TV+", "pf-tvplus://", emptyList()),
+        TIVIBU("tivibu", "Tivibu", "pf-tivibu://", emptyList()),
+        DSMART("dsmart", "D-Smart GO", "pf-dsmart://", emptyList()),
+        CRUNCHYROLL("crunchyroll", "Crunchyroll", "pf-crunchyroll://", listOf("com.crunchyroll.crunchyroid")),
+        YOUTUBE("youtube", "YouTube Premium", "pf-youtube://", listOf("com.google.android.youtube", "com.google.android.youtube.tv")),
+        PARAMOUNT("paramount", "Paramount+", "pf-paramount://", listOf("com.cbs.app", "com.cbs.ott")),
+        VIKI("viki", "Rakuten Viki", "pf-viki://", listOf("com.viki.android")),
+        SHAHID("shahid", "Shahid VIP", "pf-shahid://", listOf("net.mbc.shahid")),
+        FILMBOX("filmbox", "FilmBox+", "pf-filmbox://", emptyList()),
+        BEIN("bein", "beIN CONNECT", "pf-bein://", emptyList()),
     }
 
     fun platformOf(url: String): Platform? = Platform.values().firstOrNull { url.startsWith(it.scheme) }

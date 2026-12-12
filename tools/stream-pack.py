@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Netflix, HBO Max, Prime Video ve Disney+'ın Türkiye kataloğu (stream.json.gz). Kaynak: JustWatch (anahtar gerekmez).
+"""Abonelikli 20 platformun (Netflix, HBO Max, Prime Video, Disney+…) Türkiye kataloğu (stream.json.gz). Kaynak: JustWatch (anahtar gerekmez).
 Uygulama yalnız sahibin üyeliği açık olan platformun filmlerini/dizilerini gösterir; dokununca o platformun
 kendi uygulamasında açılır (dosya barındırılmaz). Kullanım: python3 tools/stream-pack.py paketler/stream.json.gz
 """
@@ -16,8 +16,16 @@ GENRES = {"act": "Aksiyon", "ani": "Animasyon", "cmy": "Komedi", "crm": "Suç", 
           "rma": "Romantik", "scf": "Bilim-Kurgu", "spt": "Spor", "war": "Savaş", "wsn": "Vahşi Batı",
           "rly": "Gerçeklik", "eur": "Avrupa"}
 # platform anahtarı -> JustWatch adında aranan metin
-WANT = {"netflix": ["netflix"], "hbomax": ["hbo max", "max"], "prime": ["amazon prime video", "prime video"],
-        "disney": ["disney plus", "disney+"]}
+# platform anahtarı -> JustWatch adında aranan metinler (uygulamadaki StreamSource.Platform ile aynı anahtarlar).
+# Türkiye'de olmayanlar atlanır.
+WANT = {
+    "netflix": ["netflix"], "hbomax": ["hbo max", "max"], "prime": ["amazon prime video", "prime video"],
+    "disney": ["disney plus", "disney+"], "appletv": ["apple tv plus", "apple tv+"], "mubi": ["mubi"],
+    "exxen": ["exxen"], "gain": ["gain"], "tod": ["tod"], "tabii": ["tabii"], "tvplus": ["tv+", "tv plus"],
+    "tivibu": ["tivibu"], "dsmart": ["d-smart go", "dsmart go", "d-smart"], "crunchyroll": ["crunchyroll"],
+    "youtube": ["youtube premium"], "paramount": ["paramount plus", "paramount+"], "viki": ["rakuten viki", "viki"],
+    "shahid": ["shahid vip", "shahid"], "filmbox": ["filmbox+", "filmbox"], "bein": ["bein connect"],
+}
 
 Q_PACKAGES = "query($c:Country!){packages(country:$c,platform:WEB){packageId clearName shortName technicalName}}"
 Q_TITLES = """query($c:Country!,$l:Language!,$f:TitleFilter,$after:String){
@@ -32,19 +40,26 @@ Q_TITLES = """query($c:Country!,$l:Language!,$f:TitleFilter,$after:String){
 
 def gql(query, **variables):
     body = json.dumps({"query": query, "variables": variables}).encode()
-    for i in range(6):
+    for i in range(10):
         try:
             req = urllib.request.Request(API, body, {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 d = json.loads(r.read())
             if d.get("errors"):
                 raise RuntimeError(json.dumps(d["errors"])[:500])
+            time.sleep(0.4)  # JustWatch hız sınırına takılmamak için
             return d["data"]
+        except (urllib.error.URLError, TimeoutError) as e:
+            if isinstance(e, urllib.error.HTTPError) and not (e.code == 429 or e.code >= 500):
+                if e.code == 422:
+                    raise RuntimeError("422: " + e.read().decode(errors="replace")[:500])
+                raise
+            time.sleep(5 + i * 6); continue
         except urllib.error.HTTPError as e:
             if e.code == 422:
                 raise RuntimeError("422: " + e.read().decode(errors="replace")[:500])
             if e.code in (429,) or e.code >= 500:
-                time.sleep(3 + i * 3); continue
+                time.sleep(5 + i * 6); continue
             raise
     raise RuntimeError("JustWatch yanıt vermedi")
 
@@ -77,10 +92,8 @@ def main():
                 try:
                     d = gql(Q_TITLES.replace("SORT", sort), c="TR", l="tr", after=after,
                             f={"packages": [p["shortName"]], "objectTypes": [kind]})["popularTitles"]
-                except Exception as e:  # puan sıralaması desteklenmezse yalnız popüler liste kalır
-                    if sort == "POPULAR":
-                        raise
-                    print("atlandı:", sort, str(e)[:200]); break
+                except Exception as e:  # bir platform/sıra alınamazsa o kadarı atlanır, paket yine yazılır
+                    print("atlandı:", p["clearName"], kind, sort, str(e)[:200]); break
                 for e in d["edges"]:
                     node, c = e["node"], e["node"]["content"]
                     url = next((o["standardWebURL"] for o in node.get("offers") or []
@@ -110,6 +123,8 @@ def main():
                     break
                 after = d["pageInfo"]["endCursor"]
             print(f"{p['clearName']:<20} {kind:<6} {sort:<10} {n}")
+    if len(items) < 500:
+        raise SystemExit("çok az kayıt; eski paket korunuyor")
     pack = {"made": int(time.time()), "source": "JustWatch", "region": "TR",
             "platforms": {k: v["clearName"] for k, v in chosen.items()}, "items": items}
     with gzip.open(OUT, "wt", encoding="utf-8") as fh:

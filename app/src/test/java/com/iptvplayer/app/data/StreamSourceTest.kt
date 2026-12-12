@@ -17,8 +17,12 @@ class StreamSourceTest {
             {"id":"ts2","pf":"hbomax","k":"show","t":"Dizi B","u":"https://play.hbomax.com/show/x"},
             {"id":"tm3","pf":"prime","k":"movie","t":"Film P","u":"https://app.primevideo.com/detail?gti=amzn1.dv.gti.1"},
             {"id":"tm4","pf":"disney","k":"movie","t":"Film D","u":"https://www.disneyplus.com/movies/x/1"},
+            {"id":"tm5","pf":"mubi","k":"movie","t":"Film M","u":"https://mubi.com/films/x"},
             {"id":"x","pf":"bilinmeyen","t":"C"}]}""")
-        assertEquals(4, list.size)
+        assertEquals(5, list.size)
+        assertEquals(StreamSource.Platform.MUBI, StreamSource.platformOf(list[4].url))
+        assertEquals(20, StreamSource.Platform.values().size)
+        assertEquals(StreamSource.Platform.values().size, StreamSource.Platform.values().map { it.scheme }.toSet().size)
         assertEquals(StreamSource.Platform.PRIME, StreamSource.platformOf(list[2].url))
         assertEquals("Prime Video", list[2].platforms)
         assertEquals(StreamSource.Platform.DISNEY, StreamSource.platformOf(list[3].url))
