@@ -425,18 +425,24 @@ private fun LogoMenu(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, o
             // Menü düğmeleri: yuvarlatılmış, mavi çerçeveli; yalnızca başlık (sahip isteği 2026-11-30)
             val menuShape = RoundedCornerShape(14.dp)
             @Composable
-            fun entry(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, action: () -> Unit) {
+            fun entry(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, sub: String? = null, action: () -> Unit) {
                 androidx.compose.material3.DropdownMenuItem(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp).clip(menuShape)
                         .border(1.5.dp, MenuBlue, menuShape).background(MenuBlue.copy(alpha = 0.08f)),
                     leadingIcon = { Icon(icon, null, tint = MenuBlue) },
-                    text = { Text(text, color = Color.White, fontWeight = FontWeight.SemiBold) },
+                    text = {
+                        Column {
+                            Text(text, color = Color.White, fontWeight = FontWeight.SemiBold)
+                            // alt satır (sahip 2026-12-12: "Xtream yazısı alt satırda olsun")
+                            sub?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    },
                     onClick = { open = false; action() },
                 )
             }
             entry(Icons.Rounded.Home, "Ana Sayfa") { vm.selectTab(Tab.HOME) }
             entry(Icons.Rounded.SystemUpdate, "Güncellemeleri denetle") { vm.checkUpdate() }
-            entry(Icons.Rounded.Login, "IPTV hesabı ekle (Xtream Codes)") { add = true }
+            entry(Icons.Rounded.Login, "IPTV hesabı ekle", "Xtream Codes") { add = true }
             entry(Icons.Rounded.PlaylistAdd, "M3U listesi ekle") { add = false }
             entry(Icons.Rounded.ViewList, "Listelerim ve hesaplarım") { vm.selectTab(Tab.LISTS) }
             entry(Icons.Rounded.Mic, "Dublaj sunucusu girişi", onSettings)
@@ -1177,6 +1183,24 @@ private fun MyListPage(vm: MainViewModel, wide: Boolean) {
     val pad = if (wide) 36.dp else 12.dp
     val lists = vm.playlists.filterNot { it.source.startsWith("archive:") }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Film / dizi / bölüm sayıları (sahip 2026-12-12)
+        item {
+            val series = (vm.freeSeries + vm.allSeries).distinctBy { it.url }
+            val eps = series.sumOf { it.episodes ?: 0 }
+            Row(Modifier.padding(horizontal = pad).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("Film" to vm.allFilms.size, "Dizi" to series.size, "Dizi bölümü" to eps).forEach { (label, n) ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).border(1.5.dp, MenuBlue, RoundedCornerShape(14.dp))
+                            .background(MenuBlue.copy(alpha = 0.08f)).padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("tr")).format(n),
+                            color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                        Text(label, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
         item {
             if (vm.myList.isEmpty()) Text("Listen boş. Bir film ya da dizide \"+ Listem\"e bas.", color = Muted, modifier = Modifier.padding(horizontal = pad, vertical = 8.dp))
             else ExpandRow("Listem", vm.myList, wide, pad) { vm.showDetails(it) }

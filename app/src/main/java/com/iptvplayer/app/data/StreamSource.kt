@@ -116,6 +116,8 @@ object StreamSource {
                 age = o.optString("a").ifBlank { null },
                 kind = if (show) "show" else "movie",
                 platforms = p.label,
+                seasons = o.optInt("s", 0).takeIf { it > 0 },
+                episodes = o.optInt("e", 0).takeIf { it > 0 },
             )
         }
     }
