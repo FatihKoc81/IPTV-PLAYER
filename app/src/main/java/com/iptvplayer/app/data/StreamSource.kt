@@ -69,7 +69,9 @@ object StreamSource {
         val f = File(context.filesDir, "stream.json.gz")
         // 6 saatte bir ya da uygulama güncellenince yenilenir (yeni platformlar hemen gelsin)
         val updated = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
-        if (!f.exists() || f.lastModified() < updated || System.currentTimeMillis() - f.lastModified() > 6 * 3600_000L) runCatching { download(f) }
+        // Açılış hızı (sahip 2026-12-12): yalnız ilk kurulumda ve güncellemeden sonra beklenir; süresi dolan dosya arka planda yenilenir
+        if (!f.exists() || f.lastModified() < updated) runCatching { download(f) }
+        else if (System.currentTimeMillis() - f.lastModified() > 6 * 3600_000L) Thread { runCatching { download(f) } }.apply { isDaemon = true }.start()
         return runCatching { parse(GZIPInputStream(f.inputStream()).use { it.readBytes().toString(Charsets.UTF_8) }) }
             .getOrDefault(emptyList())
     }

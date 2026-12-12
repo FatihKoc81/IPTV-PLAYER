@@ -21,7 +21,9 @@ object YoutubeSource {
     /** Paketi (günde bir yenileyerek) yükler; yoksa boş liste. */
     fun load(context: Context): List<Channel> {
         val f = File(context.filesDir, "youtube.json")
-        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 86400_000L) runCatching { download(f) }
+        // Açılış hızı (sahip 2026-12-12): eski dosya varsa hemen o kullanılır, yenisi arka planda bir sonraki açılış için iner
+        if (!f.exists()) runCatching { download(f) }
+        else if (System.currentTimeMillis() - f.lastModified() > 86400_000L) Thread { runCatching { download(f) } }.apply { isDaemon = true }.start()
         return runCatching { parse(f.readText()) }.getOrDefault(emptyList())
     }
 

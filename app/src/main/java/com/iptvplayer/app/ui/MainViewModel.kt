@@ -20,6 +20,7 @@ import com.iptvplayer.app.update.Updater
 import com.iptvplayer.app.data.Playlist
 import com.iptvplayer.app.data.PlaylistStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -365,11 +366,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Netflix / HBO Max ayrı sıra değil: normal tür sıralarına ve en yüksek puanlı 1000 filme karışır (sahip 2026-12-03). */
     private fun composeCatalog() {
-        allFilms = interleave(youtubeFilms.filterNot { isBroken(it) }, streamFilms.filter { recentEnough(it) })
-        topFilms = topRated(allFilms)
+        // Sevişme ağırlıklı filmler tür sıralarında ve en yüksek puanlılarda en sona (sahip 2026-12-12)
+        allFilms = com.iptvplayer.app.data.Adult.demoteSteamy(interleave(youtubeFilms.filterNot { isBroken(it) }, streamFilms.filter { recentEnough(it) }))
+        topFilms = com.iptvplayer.app.data.Adult.demoteSteamy(topRated(allFilms))
         homeFilms = allFilms.take(30)
         homeGenres = genreRows(allFilms)
-        freeSeries = streamSeries.filter { recentEnough(it) }
+        freeSeries = com.iptvplayer.app.data.Adult.demoteSteamy(streamSeries.filter { recentEnough(it) })
     }
 
     /** İki listeyi sırayla karıştırır (a1, b1, a2, b2…), kalanlar sona. */
@@ -442,10 +444,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // 1980 öncesi filmler uygulamada yok (sahip isteği 2026-12-01)
                 // 2026-12-03 (sahip: "tıklayınca başka siteye yönlendiriyor, iptal et; uygulama içinden açıyorsa açsın"):
                 // TMDB/JustWatch platform filmleri ve dizileri kaldırıldı; filmler = uygulama içinde oynayan YouTube filmleri
-                if (youtubeFilms.isEmpty()) youtubeFilms = runCatching { withContext(Dispatchers.IO) { com.iptvplayer.app.data.YoutubeSource.load(getApplication()) } }.getOrDefault(emptyList())
+                // Açılış hızı (sahip 2026-12-12): iki film kaynağı aynı anda yüklenir; ana sayfa diziler beklenmeden açılır
+                val yt: kotlinx.coroutines.Deferred<List<Channel>>? = if (youtubeFilms.isEmpty()) async(Dispatchers.IO) { runCatching { com.iptvplayer.app.data.YoutubeSource.load(getApplication()) }.getOrDefault(emptyList()) } else null
+                val st: kotlinx.coroutines.Deferred<List<Channel>>? = if (streamAll.isEmpty()) async(Dispatchers.IO) { runCatching { com.iptvplayer.app.data.StreamSource.load(getApplication()) }.getOrDefault(emptyList()) } else null
+                yt?.let { youtubeFilms = it.await() }
+                st?.let { streamAll = it.await() }
                 freeFilms = emptyList()
-                if (streamAll.isEmpty()) streamAll = runCatching { withContext(Dispatchers.IO) { com.iptvplayer.app.data.StreamSource.load(getApplication()) } }.getOrDefault(emptyList())
                 applyStream()
+                catalogReady = true
                 allSeries = catalog(ArchiveSource.SOURCE_SERIES, "Diziler").filter { recentEnough(it) }
                 homeSeries = allSeries.take(30)
             } catch (e: Exception) {

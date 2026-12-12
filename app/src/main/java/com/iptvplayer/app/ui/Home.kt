@@ -800,6 +800,7 @@ private fun GenreTile(name: String, wide: Boolean, count: Int? = null, onClick: 
 }
 
 /** Kart sırası: TV'de odaklanan kart yataya genişler, altında bilgisi görünür. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp, numbered: Boolean = false,
                       firstFocus: FocusRequester? = null, firstReady: androidx.compose.runtime.MutableState<Boolean>? = null,
@@ -818,8 +819,11 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
     // Sırada en çok 20 kart; sonuncudan sağa basınca seçici "Tümü"ne geçer (sahip isteği 2026-11-30)
     val shown = if (onAll != null) list.take(ROW_LIMIT) else list
     val allFocus = remember { FocusRequester() }
+    // Kumanda (sahip videosu 2026-12-12): aşağı inince sıraya hep ilk filmden girilir; sıradan çıkınca sıra başa döner
+    val ownFirst = remember { FocusRequester() }
+    val firstReq = firstFocus ?: ownFirst
     Column(Modifier.onGloballyPositioned { rowTop = it.positionInRoot().y; rowH = it.size.height.toFloat() }
-        .onFocusChanged { if (it.hasFocus) snapRow(rowTop, rowH) }) {
+        .onFocusChanged { if (it.hasFocus) snapRow(rowTop, rowH) else if (wide && rowState.firstVisibleItemIndex > 0) rowScope.launch { rowState.scrollToItem(0) } }) {
         Row(Modifier.fillMaxWidth().padding(start = pad, end = if (wide) pad else pad / 2), verticalAlignment = Alignment.CenterVertically) {
             Text(if (numbered && wide) "🔥 $title" else title, style = if (wide) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
@@ -831,7 +835,8 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
         }
         // Seçilen kart sıranın başına kayar ve genişler, diğerleri dar kalır (sahip isteği 2026-11-30)
         // TV: sıra kenar boşluklarının içinde kalır (9. kart sağ boşluğa taşmaz); 6dp pay seçili kartın büyümesi için
-        LazyRow(state = rowState, modifier = if (wide) Modifier.padding(horizontal = pad - 6.dp) else Modifier,
+        LazyRow(state = rowState, modifier = (if (wide) Modifier.padding(horizontal = pad - 6.dp) else Modifier)
+                .focusProperties { if (wide) enter = { if (rowState.firstVisibleItemIndex == 0) firstReq else FocusRequester.Default } },
             contentPadding = PaddingValues(horizontal = if (wide) 6.dp else pad, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(gap),
             verticalAlignment = Alignment.Bottom) {
             itemsIndexed(shown) { i, c ->
@@ -849,7 +854,9 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                                 else if (focused == i) focused = -1
                             }
                             .then(if (onAll != null && i == shown.lastIndex) Modifier.focusProperties { right = allFocus } else Modifier)
-                            .then(if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier)
+                            .then(if (i == 0) Modifier.focusRequester(firstReq) else Modifier)
+                            // İlk filmde sola basınca odak alt sıraya kaçıp sayfa takılıyordu (sahip videosu 2026-12-12)
+                            .then(if (i == 0 && wide) Modifier.focusProperties { left = FocusRequester.Cancel } else Modifier)
                             .tvCard(outline = false, shape = cardShape) { onOpen(c) }
                             .then(if (wide) Modifier.border(1.dp, Color.White.copy(alpha = 0.3f), cardShape) else Modifier)
                             .background(SurfaceColor)
