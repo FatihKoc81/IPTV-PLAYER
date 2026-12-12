@@ -471,7 +471,7 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
         when (kind) {
             Tab.SERIES -> vm.freeSeries.take(8).ifEmpty { vm.allSeries.take(6) }
             Tab.FILMS -> vm.allFilms.drop(3).take(6)
-            else -> (vm.topFilms.take(20).filter { it.backdrop != null }.shuffled().take(6) + vm.allFilms.take(8).shuffled()).distinctBy { it.url }.take(8)
+            else -> (vm.topFilms.take(20).filter { it.backdrop != null }.shuffled().take(6) + vm.homeFilms.take(8).shuffled()).distinctBy { it.url }.take(8)
         }.let { l -> (if (wide) l.filter { it.backdrop != null } else emptyList()).ifEmpty { l.filter { it.logo != null } }.ifEmpty { l } }
     }
     var heroIndex by remember(heroes) { mutableIntStateOf(0) }
@@ -603,10 +603,16 @@ private fun BrowsePage(vm: MainViewModel, kind: Tab, wide: Boolean, heroH: Dp, f
         }
         if (kind != Tab.SERIES) {
             // Film türleri: Aksiyon, Dram, Komedi, Aile, Animasyon, Gerilim, Bilim Kurgu, Tarih, Belgesel, Savaş, sonra diğerleri
-            vm.homeGenres.forEach { (genre, list) ->
-                if (list.size >= 4) item(key = "g_$genre") { ExpandRow(genreLabel(genre), list, wide, pad,
+            // Sevişme ağırlıklı filmler diğer sıralarda yok; hepsi üstten 20. kategoride bir arada (sahip 2026-12-12)
+            val genreRowsShown = vm.homeGenres.filter { it.second.size >= 4 }
+            val before = (if (vm.topFilms.size >= 10) 1 else 0) + (if (kind == Tab.HOME && recentFilms.isNotEmpty()) 1 else 0)
+            val steamyAt = if (vm.steamyFilms.size >= 4) (STEAMY_ROW - 1 - before).coerceIn(0, genreRowsShown.size) else -1
+            genreRowsShown.forEachIndexed { gi, (genre, list) ->
+                if (gi == steamyAt) item(key = "steamy") { SteamyRow(vm, wide, pad, open) }
+                item(key = "g_$genre") { ExpandRow(genreLabel(genre), list, wide, pad,
                     onAll = { vm.openGenre(genre) }, onOpen = open) }
             }
+            if (steamyAt == genreRowsShown.size) item(key = "steamy") { SteamyRow(vm, wide, pad, open) }
         }
         // YouTube filmleri artık yukarıdaki tür sıralarında (2026-12-03); ayrı "· YouTube" sıraları tekrar olurdu
         // Türkiye'de ücretsiz platformlarda (Filmzie, JustWatch TV, Artiflix…) yasal olarak izlenen filmler
@@ -800,6 +806,12 @@ private fun GenreTile(name: String, wide: Boolean, count: Int? = null, onClick: 
 }
 
 private const val ROW_ANIM_MS = 320
+private const val STEAMY_ROW = 20
+private const val STEAMY_TITLE = "Tutkulu filmler"
+
+@Composable
+private fun SteamyRow(vm: MainViewModel, wide: Boolean, pad: Dp, open: (Channel) -> Unit) =
+    ExpandRow(STEAMY_TITLE, vm.steamyFilms, wide, pad, onAll = { vm.openAll(STEAMY_TITLE, vm.steamyFilms) }, onOpen = open)
 
 /** Kart sırası: TV'de odaklanan kart yataya genişler, altında bilgisi görünür. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
