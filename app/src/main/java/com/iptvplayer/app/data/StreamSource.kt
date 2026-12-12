@@ -17,7 +17,8 @@ import java.util.zip.GZIPInputStream
 object StreamSource {
     const val URL = "https://raw.githubusercontent.com/FatihKoc81/IPTV-Player/main/paketler/stream.json.gz"
 
-    enum class Platform(val key: String, val label: String, val scheme: String, val packages: List<String>) {
+    /** free: yasal ücretsiz (reklamlı) site; üyelik gerekmez, film sitenin kendi sayfasında açılır. */
+    enum class Platform(val key: String, val label: String, val scheme: String, val packages: List<String>, val free: Boolean = false) {
         NETFLIX("netflix", "Netflix", "netflix://", listOf("com.netflix.ninja", "com.netflix.mediaclient")),
         HBOMAX("hbomax", "HBO Max", "hbomax://", listOf("com.wbd.stream", "com.hbo.hbonow", "com.hbo.max.android.tv")),
         PRIME("prime", "Prime Video", "primevideo://", listOf("com.amazon.avod.thirdpartyclient", "com.amazon.amazonvideo.livingroom")),
@@ -40,6 +41,20 @@ object StreamSource {
         SHAHID("shahid", "Shahid VIP", "pf-shahid://", listOf("net.mbc.shahid")),
         FILMBOX("filmbox", "FilmBox+", "pf-filmbox://", emptyList()),
         BEIN("bein", "beIN CONNECT", "pf-bein://", emptyList()),
+        // Yasal ücretsiz film siteleri (sahip 2026-12-12). Türkiye'de olmayanın kataloğu boş gelir.
+        PLUTO("pluto", "Pluto TV", "pf-pluto://", listOf("tv.pluto.android"), true),
+        PLEX("plex", "Plex", "pf-plex://", listOf("com.plexapp.android"), true),
+        TUBI("tubi", "Tubi", "pf-tubi://", listOf("com.tubitv"), true),
+        FILMZIE("filmzie", "Filmzie", "pf-filmzie://", emptyList(), true),
+        FOUNDTV("foundtv", "FOUND TV", "pf-foundtv://", emptyList(), true),
+        JWTV("jwtv", "JustWatch TV", "pf-jwtv://", emptyList(), true),
+        BLOODSTREAM("bloodstream", "Bloodstream", "pf-bloodstream://", emptyList(), true),
+        ARTIFLIX("artiflix", "Artiflix", "pf-artiflix://", emptyList(), true),
+        MOVIEME("movieme", "MovieMe", "pf-movieme://", emptyList(), true),
+        TAKFLIX("takflix", "Takflix", "pf-takflix://", emptyList(), true),
+        CULTPIX("cultpix", "Cultpix", "pf-cultpix://", emptyList(), true),
+        PUHUTV("puhutv", "puhutv", "pf-puhutv://", emptyList(), true),
+        POPCORNFLIX("popcornflix", "Popcornflix", "pf-popcornflix://", emptyList(), true),
     }
 
     fun platformOf(url: String): Platform? = Platform.values().firstOrNull { url.startsWith(it.scheme) }
