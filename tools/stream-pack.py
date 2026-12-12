@@ -20,8 +20,8 @@ WANT = {"netflix": ["netflix"], "hbomax": ["hbo max", "max"], "prime": ["amazon 
         "disney": ["disney plus", "disney+"]}
 
 Q_PACKAGES = "query($c:Country!){packages(country:$c,platform:WEB){packageId clearName shortName technicalName}}"
-Q_TITLES = """query($c:Country!,$l:Language!,$f:TitleFilter,$after:String,$s:PopularTitlesSorting){
- popularTitles(country:$c,first:40,after:$after,filter:$f,sortBy:$s){
+Q_TITLES = """query($c:Country!,$l:Language!,$f:TitleFilter,$after:String){
+ popularTitles(country:$c,first:40,after:$after,filter:$f,sortBy:SORT){
   pageInfo{endCursor hasNextPage}
   edges{node{id objectId objectType
    content(country:$c,language:$l){title originalTitle originalReleaseYear runtime shortDescription ageCertification
@@ -41,6 +41,8 @@ def gql(query, **variables):
                 raise RuntimeError(json.dumps(d["errors"])[:500])
             return d["data"]
         except urllib.error.HTTPError as e:
+            if e.code == 422:
+                raise RuntimeError("422: " + e.read().decode(errors="replace")[:500])
             if e.code in (429,) or e.code >= 500:
                 time.sleep(3 + i * 3); continue
             raise
@@ -73,7 +75,7 @@ def main():
             after, n = None, 0
             while n < limit:
                 try:
-                    d = gql(Q_TITLES, c="TR", l="tr", after=after, s=sort,
+                    d = gql(Q_TITLES.replace("SORT", sort), c="TR", l="tr", after=after,
                             f={"packages": [p["shortName"]], "objectTypes": [kind]})["popularTitles"]
                 except Exception as e:  # puan sıralaması desteklenmezse yalnız popüler liste kalır
                     if sort == "POPULAR":
