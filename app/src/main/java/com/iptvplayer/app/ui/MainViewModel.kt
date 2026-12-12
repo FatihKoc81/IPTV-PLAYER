@@ -445,8 +445,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // 2026-12-03 (sahip: "tıklayınca başka siteye yönlendiriyor, iptal et; uygulama içinden açıyorsa açsın"):
                 // TMDB/JustWatch platform filmleri ve dizileri kaldırıldı; filmler = uygulama içinde oynayan YouTube filmleri
                 // Açılış hızı (sahip 2026-12-12): iki film kaynağı aynı anda yüklenir; ana sayfa diziler beklenmeden açılır
-                val yt = if (youtubeFilms.isEmpty()) async(Dispatchers.IO) { runCatching { com.iptvplayer.app.data.YoutubeSource.load(getApplication()) }.getOrDefault(emptyList()) } else null
-                val st = if (streamAll.isEmpty()) async(Dispatchers.IO) { runCatching { com.iptvplayer.app.data.StreamSource.load(getApplication()) }.getOrDefault(emptyList()) } else null
+                val yt: kotlinx.coroutines.Deferred<List<Channel>>? = if (youtubeFilms.isEmpty()) async(Dispatchers.IO) { runCatching { com.iptvplayer.app.data.YoutubeSource.load(getApplication()) }.getOrDefault(emptyList()) } else null
+                val st: kotlinx.coroutines.Deferred<List<Channel>>? = if (streamAll.isEmpty()) async(Dispatchers.IO) { runCatching { com.iptvplayer.app.data.StreamSource.load(getApplication()) }.getOrDefault(emptyList()) } else null
                 yt?.let { youtubeFilms = it.await() }
                 st?.let { streamAll = it.await() }
                 freeFilms = emptyList()
