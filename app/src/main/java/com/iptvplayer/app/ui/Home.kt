@@ -1183,22 +1183,30 @@ private fun MyListPage(vm: MainViewModel, wide: Boolean) {
     val pad = if (wide) 36.dp else 12.dp
     val lists = vm.playlists.filterNot { it.source.startsWith("archive:") }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // Film / dizi / bölüm sayıları (sahip 2026-12-12)
+        // Film / dizi / bölüm sayıları (sahip 2026-12-12); altında ayrıntı ve toplam
         item {
+            val nf = java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("tr"))
             val series = (vm.freeSeries + vm.allSeries).distinctBy { it.url }
             val eps = series.sumOf { it.episodes ?: 0 }
-            Row(Modifier.padding(horizontal = pad).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf("Film" to vm.allFilms.size, "Dizi" to series.size, "Dizi bölümü" to eps).forEach { (label, n) ->
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).border(1.5.dp, MenuBlue, RoundedCornerShape(14.dp))
-                            .background(MenuBlue.copy(alpha = 0.08f)).padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("tr")).format(n),
-                            color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                        Text(label, color = Muted, style = MaterialTheme.typography.bodySmall)
+            val inApp = vm.allFilms.count { !com.iptvplayer.app.data.StreamSource.isStream(it.url) }
+            val onPlatform = vm.allFilms.size - inApp
+            Column(Modifier.padding(horizontal = pad), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf("Film" to vm.allFilms.size, "Dizi" to series.size, "Dizi bölümü" to eps).forEach { (label, n) ->
+                        Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).border(1.5.dp, MenuBlue, RoundedCornerShape(14.dp))
+                                .background(MenuBlue.copy(alpha = 0.08f)).padding(vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(nf.format(n), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                            Text(label, color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
+                Text("Uygulamada açılan film: ${nf.format(inApp)} · Platformda açılan film: ${nf.format(onPlatform)}",
+                    color = Muted, style = MaterialTheme.typography.bodySmall)
+                Text("Toplam: ${nf.format(vm.allFilms.size + series.size)} film ve dizi · ${nf.format(eps)} bölüm",
+                    color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
             }
         }
         item {
