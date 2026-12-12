@@ -799,6 +799,8 @@ private fun GenreTile(name: String, wide: Boolean, count: Int? = null, onClick: 
     }
 }
 
+private const val ROW_ANIM_MS = 320
+
 /** Kart sırası: TV'de odaklanan kart yataya genişler, altında bilgisi görünür. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -811,6 +813,7 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
     val gap = if (wide) ROW_GAP_TV else 8.dp
     val tvPoster = (screenW - pad * 2 - gap * (ROW_VISIBLE - 1)) / ROW_VISIBLE
     val h = if (wide) tvPoster / 0.8f else 160.dp
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
     val rowScope = androidx.compose.runtime.rememberCoroutineScope()
     val snapRow = LocalRowSnap.current
@@ -844,13 +847,20 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                 val expanded = wide && focused == i
                 // TV: kartlar yuvarlak köşeli, ince çerçeveli; seçilen kart genişler (sahibin tasarımı 2026-11-30)
                 val poster = if (wide) tvPoster else h * 2 / 3
-                val w by animateDpAsState(if (expanded) h * 16 / 9 else poster, label = "w")
+                // Geçiş (sahip videosu 2026-12-12): genişleme ve kaydırma aynı süre ve eğriyle, birlikte akar
+                val w by animateDpAsState(if (expanded) h * 16 / 9 else poster, animationSpec = androidx.compose.animation.core.tween(ROW_ANIM_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "w")
                 val cardShape = RoundedCornerShape(if (wide) 12.dp else 6.dp)
                 Row(verticalAlignment = Alignment.Bottom) {
                     Box(
                         Modifier.width(w).height(h)
                             .onFocusChanged {
-                                if (it.hasFocus) { focused = i; if (wide) rowScope.launch { rowState.animateScrollToItem(i) } }
+                                if (it.hasFocus) { focused = i; if (wide) rowScope.launch {
+                                    // Hedef: seçilen kart sıranın başında; öncekiler afiş genişliğinde. Tek yumuşak kaydırma (sıçrama yok)
+                                    val step = with(density) { (poster + gap).toPx() }
+                                    val delta = (i - rowState.firstVisibleItemIndex) * step - rowState.firstVisibleItemScrollOffset
+                                    if (kotlin.math.abs(delta) > step * 12) rowState.scrollToItem(i)
+                                    else rowState.animateScrollBy(delta, androidx.compose.animation.core.tween(ROW_ANIM_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                                } }
                                 else if (focused == i) focused = -1
                             }
                             .then(if (onAll != null && i == shown.lastIndex) Modifier.focusProperties { right = allFocus } else Modifier)
@@ -862,7 +872,7 @@ private fun ExpandRow(title: String, list: List<Channel>, wide: Boolean, pad: Dp
                             .background(SurfaceColor)
                     ) {
                         Box(Modifier.fillMaxSize()) {
-                        SubcomposeAsyncImage(model = if (expanded) c.backdrop ?: c.logo else c.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                        SubcomposeAsyncImage(model = coil.request.ImageRequest.Builder(LocalContext.current).data(if (expanded) c.backdrop ?: c.logo else c.logo).crossfade(ROW_ANIM_MS).build(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                             error = { Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
                                 Text(displayTitle(c), color = Color.White, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 4) } })
                         if (expanded || !wide) {

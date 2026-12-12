@@ -470,7 +470,8 @@ internal fun ChannelsScreen(vm: MainViewModel, playlist: Playlist) {
                 }
             }
 
-            if (wide) {
+            // "Tümü" (film/dizi) sayfasında türler solda değil üstte (sahip 2026-12-12); canlı TV'de sol liste kalır
+            if (wide && !(vm.isArchive || playlist.source.startsWith("youtube:"))) {
                 Row(Modifier.fillMaxSize()) {
                     LazyColumn(
                         Modifier.width(240.dp).fillMaxHeight(),
