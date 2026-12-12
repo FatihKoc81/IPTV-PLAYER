@@ -25,7 +25,14 @@ WANT = {
     "tivibu": ["tivibu"], "dsmart": ["d-smart go", "dsmart go", "d-smart"], "crunchyroll": ["crunchyroll"],
     "youtube": ["youtube premium"], "paramount": ["paramount plus", "paramount+"], "viki": ["rakuten viki", "viki"],
     "shahid": ["shahid vip", "shahid"], "filmbox": ["filmbox+", "filmbox"], "bein": ["bein connect"],
+    # Yasal ücretsiz (reklamlı) film siteleri (sahip 2026-12-12); film o sitenin kendi sayfasında açılır
+    "pluto": ["pluto tv"], "plex": ["plex", "plex channel"], "tubi": ["tubi tv", "tubi"], "filmzie": ["filmzie"],
+    "foundtv": ["found tv"], "jwtv": ["justwatch tv", "justwatch tv beta"], "bloodstream": ["bloodstream"],
+    "artiflix": ["artiflix"], "movieme": ["movieme"], "takflix": ["takflix"], "cultpix": ["cultpix"],
+    "puhutv": ["puhutv"], "popcornflix": ["popcornflix"],
 }
+FREE = {"pluto", "plex", "tubi", "filmzie", "foundtv", "jwtv", "bloodstream", "artiflix", "movieme", "takflix",
+        "cultpix", "puhutv", "popcornflix"}
 
 Q_PACKAGES = "query($c:Country!){packages(country:$c,platform:WEB){packageId clearName shortName technicalName}}"
 Q_TITLES = """query($c:Country!,$l:Language!,$f:TitleFilter,$after:String){
@@ -86,7 +93,7 @@ def main():
     items, seen = [], set()
     for key, p in chosen.items():
         for kind, sort, limit in (("MOVIE", "POPULAR", PER_KIND["MOVIE"]), ("MOVIE", "IMDB_SCORE", TOP_RATED),
-                                  ("SHOW", "POPULAR", PER_KIND["SHOW"])):
+                                  ("SHOW", "POPULAR", PER_KIND["SHOW"] if key not in FREE else 300)):
             after, n = None, 0
             while n < limit:
                 try:

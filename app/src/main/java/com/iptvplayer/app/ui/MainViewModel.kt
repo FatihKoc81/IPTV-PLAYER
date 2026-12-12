@@ -353,7 +353,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (details?.let(::hiddenStream) == true) details = null
     }
 
-    private fun hiddenStream(c: Channel) = com.iptvplayer.app.data.StreamSource.platformOf(c.url)?.let { !isMember(it) } ?: false
+    private fun hiddenStream(c: Channel) = com.iptvplayer.app.data.StreamSource.platformOf(c.url)?.let { !it.free && !isMember(it) } ?: false
 
     private fun applyStream() {
         // Aynı film birden çok platformda olabilir: bir kez gösterilir (sahip 2026-12-04)

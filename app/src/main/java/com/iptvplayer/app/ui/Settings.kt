@@ -84,7 +84,7 @@ fun SettingsScreen(vm: MainViewModel, openDubSettings: () -> Unit, openHelp: () 
                         item { SettingRow(Icons.Rounded.Mic, "Dublaj ve Ses", "Kaggle sunucusu, otomatik dublaj, Ses Stüdyosu", openDubSettings) }
                         item { SettingRow(Icons.Rounded.SystemUpdate, "Güncelleme", "Sürüm v${Updater.currentName} · denetle") { vm.checkUpdate() } }
                         item { SettingRow(Icons.Rounded.ViewList, "Listeler ve hesaplar", "M3U listeleri ve IPTV (Xtream) hesapları") { vm.settingsOpen = false; vm.selectTab(Tab.LISTS) } }
-                        item { SettingRow(Icons.Rounded.Subscriptions, "Üyelikler", com.iptvplayer.app.data.StreamSource.Platform.values()
+                        item { SettingRow(Icons.Rounded.Subscriptions, "Üyelikler", com.iptvplayer.app.data.StreamSource.Platform.values().filterNot { it.free }
                             .joinToString(" · ") { it.label + if (vm.isMember(it)) " açık" else " kapalı" }) { vm.settingsPage = "members" } }
                         item { SettingRow(Icons.Rounded.Shield, "Ebeveyn denetimi", "Şifreli Özel Kanallar") { vm.settingsPage = "parental" } }
                         item { SettingRow(Icons.Rounded.Info, "Hakkında ve yardım", "Kullanım, TMDB bilgisi", openHelp) }
@@ -100,7 +100,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.memberItems(vm: MainV
         Text("Üyeliğin açık olan platformun filmleri ve dizileri ana sayfada, Filmler ve Diziler sekmelerinde görünür; dokununca o platformun kendi uygulamasında açılır (uygulama kurulu değilse Chrome'da filmin sayfası açılır). Üyeliği kapatınca hepsi kalkar, yeniden açınca geri gelir. Katalog her gün yenilenir.",
             color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 6.dp))
     }
-    com.iptvplayer.app.data.StreamSource.Platform.values().forEach { p ->
+    com.iptvplayer.app.data.StreamSource.Platform.values().filterNot { it.free }.forEach { p ->
         item(key = "m_${p.key}") {
             val context = LocalContext.current
             val on = vm.isMember(p)
