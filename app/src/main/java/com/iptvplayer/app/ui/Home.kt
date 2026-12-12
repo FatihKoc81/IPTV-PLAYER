@@ -445,10 +445,10 @@ private fun LogoMenu(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, o
             entry(Icons.Rounded.Login, "IPTV hesabı ekle", "Xtream Codes") { add = true }
             entry(Icons.Rounded.PlaylistAdd, "M3U listesi ekle") { add = false }
             entry(Icons.Rounded.ViewList, "Listelerim ve hesaplarım") { vm.selectTab(Tab.LISTS) }
-            entry(Icons.Rounded.Mic, "Dublaj sunucusu girişi", onSettings)
+            entry(Icons.Rounded.Mic, "Dublaj sunucusu girişi", action = onSettings)
             entry(Icons.Rounded.RecordVoiceOver, "Ses Stüdyosu") { vm.openStudio() }
             entry(Icons.Rounded.Settings, "Ayarlar") { vm.settingsOpen = true; vm.settingsPage = null }
-            entry(Icons.Rounded.Info, "Yardım", onHelp)
+            entry(Icons.Rounded.Info, "Yardım", action = onHelp)
         }
     }
     add?.let { x ->
