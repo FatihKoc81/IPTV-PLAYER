@@ -441,7 +441,6 @@ private fun LogoMenu(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, o
                 )
             }
             entry(Icons.Rounded.Home, "Ana Sayfa") { vm.selectTab(Tab.HOME) }
-            entry(Icons.Rounded.SystemUpdate, "Güncellemeleri denetle") { vm.checkUpdate() }
             entry(Icons.Rounded.Login, "IPTV hesabı ekle", "Xtream Codes") { add = true }
             entry(Icons.Rounded.PlaylistAdd, "M3U listesi ekle") { add = false }
             entry(Icons.Rounded.ViewList, "Listelerim ve hesaplarım") { vm.selectTab(Tab.LISTS) }
@@ -449,6 +448,7 @@ private fun LogoMenu(vm: MainViewModel, wide: Boolean, onSettings: () -> Unit, o
             entry(Icons.Rounded.RecordVoiceOver, "Ses Stüdyosu") { vm.openStudio() }
             entry(Icons.Rounded.Settings, "Ayarlar") { vm.settingsOpen = true; vm.settingsPage = null }
             entry(Icons.Rounded.Info, "Yardım", action = onHelp)
+            entry(Icons.Rounded.SystemUpdate, "Güncellemeleri denetle") { vm.checkUpdate() }
         }
     }
     add?.let { x ->
@@ -1190,23 +1190,27 @@ private fun MyListPage(vm: MainViewModel, wide: Boolean) {
             val eps = series.sumOf { it.episodes ?: 0 }
             val inApp = vm.allFilms.count { !com.iptvplayer.app.data.StreamSource.isStream(it.url) }
             val onPlatform = vm.allFilms.size - inApp
-            Column(Modifier.padding(horizontal = pad), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Tüm sayılar kart içinde (sahip 2026-12-12)
+            @Composable
+            fun card(mod: Modifier, label: String, n: Int) = Column(
+                mod.clip(RoundedCornerShape(14.dp)).border(1.5.dp, MenuBlue, RoundedCornerShape(14.dp))
+                    .background(MenuBlue.copy(alpha = 0.08f)).padding(vertical = 12.dp, horizontal = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(nf.format(n), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                Text(label, color = Muted, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            Column(Modifier.padding(horizontal = pad), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf("Film" to vm.allFilms.size, "Dizi" to series.size, "Dizi bölümü" to eps).forEach { (label, n) ->
-                        Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).border(1.5.dp, MenuBlue, RoundedCornerShape(14.dp))
-                                .background(MenuBlue.copy(alpha = 0.08f)).padding(vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(nf.format(n), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                            Text(label, color = Muted, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
+                    card(Modifier.weight(1f), "Film", vm.allFilms.size)
+                    card(Modifier.weight(1f), "Dizi", series.size)
+                    card(Modifier.weight(1f), "Dizi bölümü", eps)
                 }
-                Text("Uygulamada açılan film: ${nf.format(inApp)} · Platformda açılan film: ${nf.format(onPlatform)}",
-                    color = Muted, style = MaterialTheme.typography.bodySmall)
-                Text("Toplam: ${nf.format(vm.allFilms.size + series.size)} film ve dizi · ${nf.format(eps)} bölüm",
-                    color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    card(Modifier.weight(1f), "Uygulamada açılan film", inApp)
+                    card(Modifier.weight(1f), "Platformda açılan film", onPlatform)
+                }
+                card(Modifier.fillMaxWidth(), "Toplam film ve dizi", vm.allFilms.size + series.size)
             }
         }
         item {
