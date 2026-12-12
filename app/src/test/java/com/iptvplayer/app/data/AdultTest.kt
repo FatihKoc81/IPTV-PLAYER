@@ -49,4 +49,15 @@ class AdultTest {
         assertEquals(Adult.hash("1234"), store.adultPinHash())
         assertFalse(store.adultPinHash() == Adult.hash("0000"))
     }
+
+    @Test
+    fun steamyFilmsGoToTheEnd() {
+        val a = Channel("Anora", "x:1", genres = listOf("Dram"))
+        val b = Channel("Matrix", "x:2", description = "Seksen yılında geçen bir aksiyon")
+        val c = Channel("Sex and the City", "x:3")
+        val d = Channel("Aşk Hikâyesi", "x:4", age = "18", genres = listOf("Romantik"))
+        val e = Channel("Kardeş Payı", "x:5", age = "18", genres = listOf("Komedi"))
+        assertEquals(listOf("Matrix", "Kardeş Payı", "Anora", "Sex and the City", "Aşk Hikâyesi"),
+            Adult.demoteSteamy(listOf(a, b, c, d, e)).map { it.name })
+    }
 }
