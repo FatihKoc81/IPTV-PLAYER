@@ -1,4 +1,4 @@
-name: Netflix / HBO Max paketi
+name: Platform paketi (Netflix, HBO Max, Prime Video, Disney+)
 
 on:
   schedule:
@@ -23,5 +23,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add paketler/stream.json.gz
           git diff --cached --quiet && exit 0
-          git commit -m "Netflix / HBO Max paketi yenilendi"
+          git commit -m "Platform paketi yenilendi"
           git pull --rebase origin main && git push origin HEAD:main

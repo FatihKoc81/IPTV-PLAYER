@@ -97,7 +97,7 @@ fun SettingsScreen(vm: MainViewModel, openDubSettings: () -> Unit, openHelp: () 
 
 private fun androidx.compose.foundation.lazy.LazyListScope.memberItems(vm: MainViewModel) {
     item {
-        Text("Üyeliğin açık olan platformun filmleri ve dizileri ana sayfada, Filmler ve Diziler sekmelerinde görünür; dokununca o platformun kendi uygulamasında açılır. Üyeliği kapatınca hepsi kalkar, yeniden açınca geri gelir. Katalog her gün yenilenir.",
+        Text("Üyeliğin açık olan platformun filmleri ve dizileri ana sayfada, Filmler ve Diziler sekmelerinde görünür; dokununca o platformun kendi uygulamasında açılır (uygulama kurulu değilse Chrome'da filmin sayfası açılır). Üyeliği kapatınca hepsi kalkar, yeniden açınca geri gelir. Katalog her gün yenilenir.",
             color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 6.dp))
     }
     com.iptvplayer.app.data.StreamSource.Platform.values().forEach { p ->
@@ -107,7 +107,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.memberItems(vm: MainV
             val app = remember(p) { com.iptvplayer.app.data.StreamSource.installed(context, p) }
             SettingRow(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, "${p.label} üyeliğim " + if (on) "açık" else "kapalı",
                 (if (on) "İçerikler gösteriliyor · kapatmak için bas" else "İçerikler gizli · açmak için bas") +
-                    if (app) "" else " · ${p.label} uygulaması kurulu değil") { vm.setMember(p, !on) }
+                    if (app) "" else " · ${p.label} uygulaması kurulu değil, Chrome'da açılır") { vm.setMember(p, !on) }
         }
     }
 }
