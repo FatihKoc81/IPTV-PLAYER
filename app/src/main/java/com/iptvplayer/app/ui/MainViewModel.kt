@@ -328,6 +328,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Türkiye'de ücretsiz izlenebilen diziler (puhutv, JustWatch TV, Crunchyroll, Shahid…). */
     var freeSeries by mutableStateOf<List<Channel>>(emptyList()); private set
     var homeGenres by mutableStateOf<List<Pair<String, List<Channel>>>>(emptyList()); private set
+    /** Sevişme ağırlıklı filmler: yalnız kendi sıralarında (ana sayfada üstten 20. kategori, sahip 2026-12-12). */
+    var steamyFilms by mutableStateOf<List<Channel>>(emptyList()); private set
     /** Netflix / HBO Max / Prime Video / Disney+ kataloğu (tümü); gösterilen yalnız üyeliği açık platformlar. */
     private var streamAll: List<Channel> = emptyList()
     var memberships by mutableStateOf(initialMemberships()); private set
@@ -368,9 +370,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun composeCatalog() {
         // Sevişme ağırlıklı filmler tür sıralarında ve en yüksek puanlılarda en sona (sahip 2026-12-12)
         allFilms = com.iptvplayer.app.data.Adult.demoteSteamy(interleave(youtubeFilms.filterNot { isBroken(it) }, streamFilms.filter { recentEnough(it) }))
-        topFilms = com.iptvplayer.app.data.Adult.demoteSteamy(topRated(allFilms))
-        homeFilms = allFilms.take(30)
-        homeGenres = genreRows(allFilms)
+        val (steamy, clean) = allFilms.partition(com.iptvplayer.app.data.Adult::isSteamy)
+        steamyFilms = steamy
+        topFilms = topRated(clean)
+        homeFilms = clean.take(30)
+        homeGenres = genreRows(clean)
         freeSeries = com.iptvplayer.app.data.Adult.demoteSteamy(streamSeries.filter { recentEnough(it) })
     }
 
