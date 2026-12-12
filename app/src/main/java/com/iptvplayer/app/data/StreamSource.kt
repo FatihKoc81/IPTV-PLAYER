@@ -9,7 +9,7 @@ import java.net.HttpURLConnection
 import java.util.zip.GZIPInputStream
 
 /**
- * Netflix ve HBO Max'in Türkiye kataloğu (paketler/stream.json.gz, JustWatch'tan her gün yenilenir).
+ * Netflix, HBO Max, Prime Video ve Disney+'ın Türkiye kataloğu (paketler/stream.json.gz, JustWatch'tan her gün yenilenir).
  * Yalnız sahibin üyeliği açık olan platformlar gösterilir (Ayarlar → Üyelikler); üyelik kapatılınca o platformun
  * filmleri ve dizileri her yerden kalkar, açılınca geri gelir. Netflix/HBO Max üçüncü taraf uygulamalara üyelik
  * durumunu vermez; bu yüzden durum uygulamada açılıp kapatılır. Filmler platformun kendi uygulamasında açılır (DRM).
@@ -20,6 +20,8 @@ object StreamSource {
     enum class Platform(val key: String, val label: String, val scheme: String, val packages: List<String>) {
         NETFLIX("netflix", "Netflix", "netflix://", listOf("com.netflix.ninja", "com.netflix.mediaclient")),
         HBOMAX("hbomax", "HBO Max", "hbomax://", listOf("com.wbd.stream", "com.hbo.hbonow", "com.hbo.max.android.tv")),
+        PRIME("prime", "Prime Video", "primevideo://", listOf("com.amazon.avod.thirdpartyclient", "com.amazon.amazonvideo.livingroom")),
+        DISNEY("disney", "Disney+", "disneyplus://", listOf("com.disney.disneyplus")),
     }
 
     fun platformOf(url: String): Platform? = Platform.values().firstOrNull { url.startsWith(it.scheme) }
@@ -98,7 +100,10 @@ object StreamSource {
         return listOf("https://play.hbomax.com/$kind/$id", "https://play.max.com/$kind/$id", web)
     }
 
-    /** Platformun kendi uygulamasında açar (tarayıcıya gitmez). Uygulama yoksa false. */
+    /**
+     * Platformun kendi uygulamasında açar. Uygulama kurulu değilse filmin sayfası tarayıcıda (Chrome) açılır
+     * (sahip 2026-12-12: "filme tıklayınca açılacağı platforma yönlendirsin"). Adres de yoksa false.
+     */
     fun open(context: Context, c: Channel): Boolean {
         val p = platformOf(c.url) ?: return false
         val web = c.url.substringAfter('|', "").ifBlank { null }
@@ -115,7 +120,10 @@ object StreamSource {
             val launch = pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg) ?: continue
             if (runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return true
         }
-        return false
+        val page = web ?: return false
+        return runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
     }
 
 }

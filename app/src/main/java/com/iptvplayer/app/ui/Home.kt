@@ -962,7 +962,7 @@ private fun DetailsOverlay(vm: MainViewModel, c: Channel, wide: Boolean) {
                 style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (c.directors.isNotEmpty()) Text((if (c.kind == "show") "Yaratıcı: " else "Yönetmen: ") + c.directors.joinToString(", "),
                 color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
-            c.platforms?.let { Text(if (com.iptvplayer.app.data.StreamSource.isStream(c.url)) "$it uygulamasında açılır (üyelik)" else "Ücretsiz izle: $it", color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1) }
+            c.platforms?.let { Text(if (com.iptvplayer.app.data.StreamSource.isStream(c.url)) "$it ile açılır (üyelik)" else "Ücretsiz izle: $it", color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1) }
             Spacer(Modifier.height(14.dp))
             // Oynat geniş ve seçili; diğer seçenekler altında alt alta (Listem, Türkçe dublajlı, Kapat)
             if (!c.isSeries) {

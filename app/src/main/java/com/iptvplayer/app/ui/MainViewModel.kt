@@ -327,10 +327,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Türkiye'de ücretsiz izlenebilen diziler (puhutv, JustWatch TV, Crunchyroll, Shahid…). */
     var freeSeries by mutableStateOf<List<Channel>>(emptyList()); private set
     var homeGenres by mutableStateOf<List<Pair<String, List<Channel>>>>(emptyList()); private set
-    /** Netflix / HBO Max kataloğu (tümü); gösterilen yalnız üyeliği açık platformlar. */
+    /** Netflix / HBO Max / Prime Video / Disney+ kataloğu (tümü); gösterilen yalnız üyeliği açık platformlar. */
     private var streamAll: List<Channel> = emptyList()
-    var memberships by mutableStateOf(store.memberships() ?: com.iptvplayer.app.data.StreamSource.Platform.values()
-        .filter { com.iptvplayer.app.data.StreamSource.installed(app, it) }.map { it.key }.toSet().also { store.setMemberships(it) }); private set
+    var memberships by mutableStateOf(initialMemberships()); private set
+
+    /** Sonradan eklenen platformlar (Prime Video, Disney+ — 2026-12-12) ilk açılışta açık gelir; sahip Ayarlar'dan kapatabilir. */
+    private fun initialMemberships(): Set<String> {
+        val all = com.iptvplayer.app.data.StreamSource.Platform.values().map { it.key }.toSet()
+        val saved = store.memberships()
+        val known = store.knownPlatforms() ?: setOf("netflix", "hbomax")
+        val result = if (saved == null) all else saved + (all - known)
+        store.setMemberships(result)
+        store.setKnownPlatforms(all)
+        return result
+    }
 
     fun isMember(p: com.iptvplayer.app.data.StreamSource.Platform) = p.key in memberships
     /** Üyelik kapanınca o platformun içerikleri her yerden kalkar; açılınca geri gelir. */
@@ -346,7 +356,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun hiddenStream(c: Channel) = com.iptvplayer.app.data.StreamSource.platformOf(c.url)?.let { !isMember(it) } ?: false
 
     private fun applyStream() {
-        // Aynı film hem Netflix'te hem HBO Max'te olabilir: bir kez gösterilir (sahip 2026-12-04)
+        // Aynı film birden çok platformda olabilir: bir kez gösterilir (sahip 2026-12-04)
         val shown = streamAll.filterNot(::hiddenStream).distinctBy(::titleKey)
         streamFilms = shown.filter { it.kind != "show" }
         streamSeries = shown.filter { it.kind == "show" }

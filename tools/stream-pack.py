@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Netflix ve HBO Max'in Türkiye kataloğu (stream.json.gz). Kaynak: JustWatch (anahtar gerekmez).
+"""Netflix, HBO Max, Prime Video ve Disney+'ın Türkiye kataloğu (stream.json.gz). Kaynak: JustWatch (anahtar gerekmez).
 Uygulama yalnız sahibin üyeliği açık olan platformun filmlerini/dizilerini gösterir; dokununca o platformun
 kendi uygulamasında açılır (dosya barındırılmaz). Kullanım: python3 tools/stream-pack.py paketler/stream.json.gz
 """
@@ -8,18 +8,20 @@ import gzip, json, sys, time, urllib.request
 OUT = sys.argv[1] if len(sys.argv) > 1 else "stream.json.gz"
 API = "https://apis.justwatch.com/graphql"
 IMG = "https://images.justwatch.com"
-PER_KIND = 600  # platform başına en popüler film / dizi
+PER_KIND = {"MOVIE": 1000, "SHOW": 600}  # platform başına en çok izlenen film / dizi
+TOP_RATED = 400  # platform başına ayrıca en yüksek IMDb puanlı filmler
 # JustWatch tür kodu -> uygulamadaki (TMDB) Türkçe tür adı
 GENRES = {"act": "Aksiyon", "ani": "Animasyon", "cmy": "Komedi", "crm": "Suç", "doc": "Belgesel", "drm": "Dram",
           "fml": "Aile", "fnt": "Fantastik", "hst": "Tarih", "hrr": "Korku", "msc": "Müzik", "trl": "Gerilim",
           "rma": "Romantik", "scf": "Bilim-Kurgu", "spt": "Spor", "war": "Savaş", "wsn": "Vahşi Batı",
           "rly": "Gerçeklik", "eur": "Avrupa"}
 # platform anahtarı -> JustWatch adında aranan metin
-WANT = {"netflix": ["netflix"], "hbomax": ["hbo max", "max"]}
+WANT = {"netflix": ["netflix"], "hbomax": ["hbo max", "max"], "prime": ["amazon prime video", "prime video"],
+        "disney": ["disney plus", "disney+"]}
 
 Q_PACKAGES = "query($c:Country!){packages(country:$c,platform:WEB){packageId clearName shortName technicalName}}"
-Q_TITLES = """query($c:Country!,$l:Language!,$f:TitleFilter,$after:String){
- popularTitles(country:$c,first:40,after:$after,filter:$f,sortBy:POPULAR){
+Q_TITLES = """query($c:Country!,$l:Language!,$f:TitleFilter,$after:String,$s:PopularTitlesSorting){
+ popularTitles(country:$c,first:40,after:$after,filter:$f,sortBy:$s){
   pageInfo{endCursor hasNextPage}
   edges{node{id objectId objectType
    content(country:$c,language:$l){title originalTitle originalReleaseYear runtime shortDescription ageCertification
@@ -57,26 +59,37 @@ def main():
     for key, names in WANT.items():
         for name in names:  # önce tam ad ("HBO Max"), yoksa kısa ad ("Max")
             hit = [p for p in pk if p["clearName"].lower() == name] or \
-                  [p for p in pk if p["clearName"].lower().startswith(name) and "amazon" not in p["clearName"].lower()]
+                  [p for p in pk if p["clearName"].lower().startswith(name) and "amazon" not in p["clearName"].lower()
+                   and "ads" not in p["clearName"].lower() and "channel" not in p["clearName"].lower()]
             if hit:
                 chosen[key] = hit[0]; break
     print("platformlar:", {k: (v["clearName"], v["shortName"]) for k, v in chosen.items()})
     if not chosen:
-        raise SystemExit("Netflix / HBO Max bulunamadı")
+        raise SystemExit("Platform bulunamadı")
     items, seen = [], set()
     for key, p in chosen.items():
-        for kind in ("MOVIE", "SHOW"):
+        for kind, sort, limit in (("MOVIE", "POPULAR", PER_KIND["MOVIE"]), ("MOVIE", "IMDB_SCORE", TOP_RATED),
+                                  ("SHOW", "POPULAR", PER_KIND["SHOW"])):
             after, n = None, 0
-            while n < PER_KIND:
-                d = gql(Q_TITLES, c="TR", l="tr", after=after, f={"packages": [p["shortName"]], "objectTypes": [kind]})["popularTitles"]
+            while n < limit:
+                try:
+                    d = gql(Q_TITLES, c="TR", l="tr", after=after, s=sort,
+                            f={"packages": [p["shortName"]], "objectTypes": [kind]})["popularTitles"]
+                except Exception as e:  # puan sıralaması desteklenmezse yalnız popüler liste kalır
+                    if sort == "POPULAR":
+                        raise
+                    print("atlandı:", sort, str(e)[:200]); break
                 for e in d["edges"]:
                     node, c = e["node"], e["node"]["content"]
                     url = next((o["standardWebURL"] for o in node.get("offers") or []
                                 if o["package"]["shortName"] == p["shortName"] and o.get("standardWebURL")), None)
                     if (key, node["id"]) in seen:
                         continue
-                    seen.add((key, node["id"])); n += 1
                     sc = c.get("scoring") or {}
+                    # puan listesinde az oylu filmler alınmaz
+                    if sort == "IMDB_SCORE" and (sc.get("imdbVotes") or 0) < 5000:
+                        continue
+                    seen.add((key, node["id"])); n += 1
                     cr = c.get("credits") or []
                     items.append({k: v for k, v in {
                         "id": node["id"], "pf": key, "k": "show" if kind == "SHOW" else "movie",
@@ -94,7 +107,7 @@ def main():
                 if not d["pageInfo"]["hasNextPage"]:
                     break
                 after = d["pageInfo"]["endCursor"]
-            print(f"{p['clearName']:<12} {kind:<6} {n}")
+            print(f"{p['clearName']:<20} {kind:<6} {sort:<10} {n}")
     pack = {"made": int(time.time()), "source": "JustWatch", "region": "TR",
             "platforms": {k: v["clearName"] for k, v in chosen.items()}, "items": items}
     with gzip.open(OUT, "wt", encoding="utf-8") as fh:

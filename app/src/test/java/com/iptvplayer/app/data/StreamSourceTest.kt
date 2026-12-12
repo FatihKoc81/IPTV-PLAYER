@@ -15,8 +15,13 @@ class StreamSourceTest {
         val list = StreamSource.parse("""{"items":[
             {"id":"tm1","pf":"netflix","k":"movie","t":"Film A","y":2021,"g":["Aksiyon","Dram"],"v":7.4,"n":1000,"u":"https://www.netflix.com/title/81000001","p":"https://images.justwatch.com/poster/1/s332/a.jpg"},
             {"id":"ts2","pf":"hbomax","k":"show","t":"Dizi B","u":"https://play.hbomax.com/show/x"},
+            {"id":"tm3","pf":"prime","k":"movie","t":"Film P","u":"https://app.primevideo.com/detail?gti=amzn1.dv.gti.1"},
+            {"id":"tm4","pf":"disney","k":"movie","t":"Film D","u":"https://www.disneyplus.com/movies/x/1"},
             {"id":"x","pf":"bilinmeyen","t":"C"}]}""")
-        assertEquals(2, list.size)
+        assertEquals(4, list.size)
+        assertEquals(StreamSource.Platform.PRIME, StreamSource.platformOf(list[2].url))
+        assertEquals("Prime Video", list[2].platforms)
+        assertEquals(StreamSource.Platform.DISNEY, StreamSource.platformOf(list[3].url))
         val a = list[0]
         assertEquals(StreamSource.Platform.NETFLIX, StreamSource.platformOf(a.url))
         assertEquals("Netflix", a.platforms)
