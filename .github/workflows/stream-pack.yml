@@ -1,4 +1,4 @@
-name: Platform paketi (Netflix, HBO Max, Prime Video, Disney+)
+name: Platform paketi (20 platform)
 
 on:
   schedule:
@@ -14,6 +14,7 @@ permissions:
 jobs:
   pack:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/stream-pack.py paketler/stream.json.gz

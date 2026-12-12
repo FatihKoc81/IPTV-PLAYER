@@ -107,7 +107,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.memberItems(vm: MainV
             val app = remember(p) { com.iptvplayer.app.data.StreamSource.installed(context, p) }
             SettingRow(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, "${p.label} üyeliğim " + if (on) "açık" else "kapalı",
                 (if (on) "İçerikler gösteriliyor · kapatmak için bas" else "İçerikler gizli · açmak için bas") +
-                    if (app) "" else " · ${p.label} uygulaması kurulu değil, Chrome'da açılır") { vm.setMember(p, !on) }
+                    if (app || p.packages.isEmpty()) "" else " · ${p.label} uygulaması kurulu değil, Chrome'da açılır") { vm.setMember(p, !on) }
         }
     }
 }
