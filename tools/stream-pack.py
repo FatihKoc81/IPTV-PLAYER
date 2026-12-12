@@ -42,7 +42,10 @@ Q_TITLES = """query($c:Country!,$l:Language!,$f:TitleFilter,$after:String){
    content(country:$c,language:$l){title originalTitle originalReleaseYear runtime shortDescription ageCertification
     posterUrl backdrops{backdropUrl} genres{shortName} scoring{imdbScore imdbVotes}
     credits{role name}}
-   offers(country:$c,platform:WEB){monetizationType standardWebURL package{shortName}}}}}}"""
+   offers(country:$c,platform:WEB){monetizationType standardWebURL package{shortName}}EXTRA}}}}"""
+# Dizilerin sezon ve bölüm sayısı; JustWatch bu alanları kabul etmezse sorgu bunlarsız sürer
+SHOW_EXTRA = " ... on Show{totalSeasonCount seasons{totalEpisodeCount}}"
+extra_ok = [True]
 
 
 def gql(query, **variables):
@@ -97,8 +100,16 @@ def main():
             after, n = None, 0
             while n < limit:
                 try:
-                    d = gql(Q_TITLES.replace("SORT", sort), c="TR", l="tr", after=after,
-                            f={"packages": [p["shortName"]], "objectTypes": [kind]})["popularTitles"]
+                    f = {"packages": [p["shortName"]], "objectTypes": [kind]}
+                    q = Q_TITLES.replace("SORT", sort)
+                    try:
+                        d = gql(q.replace("EXTRA", SHOW_EXTRA if kind == "SHOW" and extra_ok[0] else ""),
+                                c="TR", l="tr", after=after, f=f)["popularTitles"]
+                    except Exception as e2:
+                        if not (kind == "SHOW" and extra_ok[0]):
+                            raise
+                        print("bölüm sayısı alınamadı:", str(e2)[:200]); extra_ok[0] = False
+                        d = gql(q.replace("EXTRA", ""), c="TR", l="tr", after=after, f=f)["popularTitles"]
                 except Exception as e:  # bir platform/sıra alınamazsa o kadarı atlanır, paket yine yazılır
                     print("atlandı:", p["clearName"], kind, sort, str(e)[:200]); break
                 for e in d["edges"]:
@@ -125,6 +136,8 @@ def main():
                         "c": [x["name"] for x in cr if x.get("role") == "ACTOR"][:3],
                         "dr": [x["name"] for x in cr if x.get("role") == "DIRECTOR"][:2],
                         "u": url,
+                        "s": node.get("totalSeasonCount"),
+                        "e": sum((x or {}).get("totalEpisodeCount") or 0 for x in node.get("seasons") or []) or None,
                     }.items() if v not in (None, [], "")})
                 if not d["pageInfo"]["hasNextPage"]:
                     break
